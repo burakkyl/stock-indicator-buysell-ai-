@@ -3,9 +3,9 @@ import type { Timeframe } from '../lib/types';
 import { fetchLiveHeadlines, formatRelativeTime, generateMarketBrief, type NewsItem, type NewsSentiment, type NewsTag, type NewsSourceRow } from '../lib/news';
 
 /**
- * 📰 Haberler — iki akış:
+ * Haberler — iki akış:
  *  1) Canlı piyasa manşetleri (CryptoCompare, anahtarsız) — karta dokun → haberin kaynağında tam metni açılır
- *  2) AI Piyasa Bülteni — taranan 32 sembol verisinden masabaşı bülteni
+ *  2) AI Piyasa Bülteni — taranan sembollerin verisinden masabaşı bülteni
  * Akış sayfa kaydırmasıyla uzar; her kart dokunulabilirdir.
  */
 
@@ -13,9 +13,9 @@ type Filter = 'tümü' | NewsTag;
 type LiveStatus = 'loading' | 'ok' | 'unavailable';
 
 function sentimentPill(s: NewsSentiment) {
-  if (s === 'positive') return { label: '▲ Pozitif', color: '#34d399' };
-  if (s === 'negative') return { label: '▼ Negatif', color: '#fb7185' };
-  return { label: '● Nötr', color: '#9aa7bd' };
+  if (s === 'positive') return { label: '▲ Pozitif', color: '#0f7a4d' };
+  if (s === 'negative') return { label: '▼ Negatif', color: '#b4233a' };
+  return { label: '● Nötr', color: '#5f6f87' };
 }
 
 export function NewsCard({ item, onOpenSymbol }: { item: NewsItem; onOpenSymbol: (s: string) => void }) {
@@ -82,18 +82,18 @@ export default function NewsHub({ rows, tf, onOpenSymbol }: { rows: NewsSourceRo
 
   return (
     <div className="news-hub">
-      <h1 className="page-title">📰 Piyasa Haberleri</h1>
+      <h1 className="page-title">Piyasa Haberleri</h1>
       <p className="page-hint">Kaydırarak tüm haberleri okuyun. Bir habere <strong>dokunun</strong> → haberi yapan sitenin tam metni açılır. Sembol etiketlerine dokunun → o birime ait grafik, 5/5 puanı ve AI yorumunu görün.</p>
 
       <div className="tf-row" role="tablist" aria-label="Varlık sınıfı filtresi">
-        {(['tümü', 'Kripto', 'Forex', 'Hisse', 'Emtia', 'Genel'] as Filter[]).map((f) => (
+        {(['tümü', 'Kripto', 'Forex', 'Hisse', 'Emtia', 'Endeks', 'Genel'] as Filter[]).map((f) => (
           <button key={f} role="tab" aria-selected={filter === f} className={filter === f ? 'chip active' : 'chip'} onClick={() => setFilter(f)}>
             {f === 'tümü' ? 'Tümü' : f}
           </button>
         ))}
       </div>
 
-      {/* 🔴 Canlı manşetler */}
+      {/* Canlı manşetler */}
       <div className="news-section-head">
         <h2><span className="live-dot" aria-hidden="true" /> Canlı Manşetler</h2>
         <button className="chip" onClick={loadLive} aria-label="Haberleri yenile">↻ Yenile</button>
@@ -123,9 +123,9 @@ export default function NewsHub({ rows, tf, onOpenSymbol }: { rows: NewsSourceRo
         {filteredLive.map((item) => <NewsCard key={item.id} item={item} onOpenSymbol={onOpenSymbol} />)}
       </div>
 
-      {/* 🤖 AI bülten */}
+      {/* AI bülten */}
       <div className="news-section-head" style={{ marginTop: 22 }}>
-        <h2>🤖 AI Piyasa Bülteni</h2>
+        <h2>AI Piyasa Bülteni</h2>
         <span className="muted small">Taranan veriden üretilir • {tf} vade</span>
       </div>
       {filteredBrief.length === 0 && <p className="muted">Bu filtrede bülten kalemi yok — “Tümü”nü deneyin.</p>}

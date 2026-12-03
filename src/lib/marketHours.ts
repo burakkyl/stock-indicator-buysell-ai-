@@ -2,13 +2,17 @@ import type { Exchange, SymbolDef } from './types';
 
 /**
  * Piyasa saati motoru — hangi piyasa şu an açık?
+ * Saat dilimleri tarayıcının Intl API'si ile çözülür (yaz/kış saati otomatik).
  *  • binance   → 7/24 açık
  *  • us        → NYSE/Nasdaq: hafta içi 09:30–16:00 (New York)
  *  • bist      → Borsa İstanbul: hafta içi 10:00–18:10 (Europe/Istanbul)
+ *  • xetra     → Almanya (XETRA): hafta içi 09:00–17:30 (Europe/Berlin)
+ *  • euronext  → Fransa/Euro Stoxx (Paris): hafta içi 09:00–17:30 (Europe/Paris)
+ *  • lse       → İngiltere (LSE): hafta içi 08:00–16:30 (Europe/London)
+ *  • tse       → Japonya (Tokyo): hafta içi 09:00–11:30 ve 12:30–15:00 (Asia/Tokyo)
  *  • fx        → Spot forex: NY Pazar 17:00 → Cuma 17:00
- *  • commodity → COMEX/NYMEX vadeli: NY Pazar 18:00 → Cuma 17:00,
- *                Pzt–Per 17:00–18:00 günlük mola
- * NOT: Resmi tatiller hesaba katılmaz (yalnız haftalık takvim + gün içi seans).
+ *  • commodity → COMEX/NYMEX vadeli: NY Pazar 18:00 → Cuma 17:00, Pzt–Per 17:00–18:00 mola
+ * NOT: Resmi tatiller hesaba katılmaz (yalnız haftalık takvim + seans saatleri).
  */
 
 export interface MarketStatus {
@@ -23,14 +27,22 @@ const TITLES: Record<Exchange, string> = {
   binance: 'Kripto (7/24)',
   us: 'ABD Borsası (NYSE/Nasdaq)',
   bist: 'Borsa İstanbul',
+  xetra: 'Almanya Borsası (XETRA)',
+  euronext: 'Euronext (Paris / Euro Stoxx)',
+  lse: 'İngiltere Borsası (LSE)',
+  tse: 'Tokyo Borsası (TSE)',
   fx: 'Spot Forex',
   commodity: 'Emtia Vadeli İşlemleri (COMEX/NYMEX)',
 };
 
 const HOURS: Record<Exchange, string> = {
   binance: '7/24 açık',
-  us: 'Hafta içi 09:30–16:00 New York (≈16:30–23:00 TSİ)',
+  us: 'Hafta içi 09:30–16:00 New York',
   bist: 'Hafta içi 10:00–18:10 TSİ',
+  xetra: 'Hafta içi 09:00–17:30 (Frankfurt)',
+  euronext: 'Hafta içi 09:00–17:30 (Paris)',
+  lse: 'Hafta içi 08:00–16:30 (Londra)',
+  tse: 'Hafta içi 09:00–11:30 ve 12:30–15:00 (Tokyo)',
   fx: 'NY Pazar 17:00 → Cuma 17:00 arası',
   commodity: 'NY Pazar 18:00 → Cuma 17:00 • Pzt–Per 17:00–18:00 mola',
 };
@@ -39,8 +51,25 @@ const TZ: Record<Exchange, string> = {
   binance: 'UTC',
   us: 'America/New_York',
   bist: 'Europe/Istanbul',
+  xetra: 'Europe/Berlin',
+  euronext: 'Europe/Paris',
+  lse: 'Europe/London',
+  tse: 'Asia/Tokyo',
   fx: 'America/New_York',
   commodity: 'America/New_York',
+};
+
+/** Hafta içi açık olduğu [başlangıç, bitiş) dakika aralıkları; yerel saat */
+const WINDOWS: Record<Exchange, [number, number][]> = {
+  binance: [[0, 1440]],
+  us: [[570, 960]],
+  bist: [[600, 1090]],
+  xetra: [[540, 1050]],
+  euronext: [[540, 1050]],
+  lse: [[480, 990]],
+  tse: [[540, 690], [750, 900]],
+  fx: [], // özel kural (aşağıda)
+  commodity: [], // özel kural (aşağıda)
 };
 
 const WD: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
@@ -60,10 +89,6 @@ function isOpenLocal(exchange: Exchange, wd: number, minutes: number): boolean {
   switch (exchange) {
     case 'binance':
       return true;
-    case 'us':
-      return wd >= 1 && wd <= 5 && minutes >= 570 && minutes < 960; // 09:30–16:00
-    case 'bist':
-      return wd >= 1 && wd <= 5 && minutes >= 600 && minutes < 1090; // 10:00–18:10
     case 'fx':
       if (wd === 6) return false;
       if (wd === 0) return minutes >= 17 * 60;
@@ -75,6 +100,10 @@ function isOpenLocal(exchange: Exchange, wd: number, minutes: number): boolean {
       if (wd >= 1 && wd <= 4) return !(minutes >= 17 * 60 && minutes < 18 * 60);
       if (wd === 5) return minutes < 17 * 60;
       return true;
+    default: {
+      if (wd < 1 || wd > 5) return false;
+      return WINDOWS[exchange].some(([a, b]) => minutes >= a && minutes < b);
+    }
   }
 }
 

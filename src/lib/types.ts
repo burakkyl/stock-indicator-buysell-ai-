@@ -1,5 +1,6 @@
-export type AssetClass = 'kripto' | 'forex' | 'hisse' | 'emtia';
-export type Exchange = 'binance' | 'us' | 'bist' | 'fx' | 'commodity';
+export type AssetClass = 'kripto' | 'forex' | 'hisse' | 'emtia' | 'endeks';
+export type Exchange = 'binance' | 'us' | 'bist' | 'fx' | 'commodity'
+  | 'xetra' | 'euronext' | 'lse' | 'tse';
 export type Timeframe = '1m' | '5m' | '15m' | '1h' | '4h' | '1D';
 
 export interface Candle {
@@ -94,6 +95,7 @@ export interface AIReport {
   momentumText: string;
   volatilityText: string;
   levelsText: string;
+  planText: string;
   pros: string[];
   cons: string[];
   summary: string;

@@ -1,8 +1,7 @@
 import { useState } from 'react';
 
 /**
- * İlk açılış rehberi — "gerizekalı bile yolunu bulsun" garantisi.
- * 4 adımda uygulamayı anlatır; üstteki ❓ düğmesiyle her zaman tekrar açılır.
+ * İlk açılış rehberi — 4 adımda uygulamayı anlatır; üstteki ? düğmesiyle her zaman tekrar açılır.
  */
 
 export const TOUR_KEY = 'stockai-tour-v1';
@@ -11,22 +10,22 @@ export const markTourSeen = () => { try { localStorage.setItem(TOUR_KEY, '1'); }
 
 const STEPS = [
   {
-    icon: '🔍',
+    icon: '01',
     title: 'Önce arayın veya seçin',
     text: 'En üstteki arama çubuğuna “THYAO”, “BTC” ya da “altın” yazın. Veya Ana Sayfa’da Kripto / Forex / Hisse / Emtia sekmelerinden bir listeye göz atın.',
   },
   {
-    icon: '👆',
+    icon: '02',
     title: 'Birime dokunun',
     text: 'Listedeki herhangi bir hisse, coin veya birime tek dokunuş — tam ekran detay sayfası açılır: grafik, indikatörler ve AI yorumu tek yerde.',
   },
   {
-    icon: '📊',
+    icon: '03',
     title: 'Puanı ve sinyalleri okuyun',
     text: 'İbreli kadran 5 üzerinden anlık puanı gösterir: 0 = Güçlü Satış, 2.5 = Nötr, 5 = Güçlü Alış. Aşağıda her indikatörün AL / SAT oyu tek tek listelenir.',
   },
   {
-    icon: '🤖',
+    icon: '04',
     title: 'AI’nın yorumunu okuyun',
     text: 'AI sembolü skorlar (0–100), risk seviyesini söyler ve düz cümlelerle ne yapmanızın mantıklı olduğunu anlatır. Haberler sekmesi piyasa nabzını verir.',
   },
@@ -53,7 +52,7 @@ export default function Tour({ onClose }: { onClose: () => void }) {
         <div className="tour-actions">
           {!last && <button className="tour-skip" onClick={finish}>Atla</button>}
           <button className="tour-next" onClick={() => (last ? finish() : setStep((v) => v + 1))}>
-            {last ? 'Hadi başlayalım! 🚀' : 'İleri →'}
+            {last ? 'Anladım' : 'İleri →'}
           </button>
         </div>
       </div>

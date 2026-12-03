@@ -3,7 +3,7 @@ import { SYMBOLS } from './data';
 
 /**
  * Haber motoru — iki kaynak:
- * 1) AI Piyasa Bülteni: taranan canlı/simüle veriden (32 sembol) masabaşı
+ * 1) AI Piyasa Bülteni: taranan canlı/simüle veriden masabaşı
  *    bülteni üretilir — yükseliş/düşüş liderleri, hacim patlamaları,
  *    aşırı alım-satım, ADX trend taramaları, güçlü sinyaller.
  * 2) Canlı manşetler: CryptoCompare kamu API'si üzerinden kripto haberi
@@ -11,7 +11,7 @@ import { SYMBOLS } from './data';
  */
 
 export type NewsSentiment = 'positive' | 'negative' | 'neutral';
-export type NewsTag = 'Kripto' | 'Forex' | 'Hisse' | 'Emtia' | 'Genel';
+export type NewsTag = 'Kripto' | 'Forex' | 'Hisse' | 'Emtia' | 'Endeks' | 'Genel';
 
 export interface NewsItem {
   id: string;
@@ -25,7 +25,7 @@ export interface NewsItem {
   weight: number;
 }
 
-const TAG_OF: Record<AssetClass, NewsTag> = { kripto: 'Kripto', forex: 'Forex', hisse: 'Hisse', emtia: 'Emtia' };
+const TAG_OF: Record<AssetClass, NewsTag> = { kripto: 'Kripto', forex: 'Forex', hisse: 'Hisse', emtia: 'Emtia', endeks: 'Endeks' };
 
 export interface NewsSourceRow {
   def: SymbolDef;
@@ -43,7 +43,7 @@ const now = () => Date.now();
 export function generateMarketBrief(rows: NewsSourceRow[], tf: Timeframe): NewsItem[] {
   const items: NewsItem[] = [];
   const push = (tag: NewsTag, title: string, summary: string, sentiment: NewsSentiment, symbols: string[], weight: number) =>
-    items.push({ id: `brief-${items.length}`, source: 'StockAI AI Bülteni', tag, title, summary, sentiment, symbols, weight, time: now() });
+    items.push({ id: `brief-${items.length}`, source: 'StockAI Bülten', tag, title, summary, sentiment, symbols, weight, time: now() });
 
   const tfLabel = tf === '1D' ? 'günlük' : `${tf} vadede`;
 
@@ -57,10 +57,11 @@ export function generateMarketBrief(rows: NewsSourceRow[], tf: Timeframe): NewsI
     if (Math.abs(chg) < 1) continue;
     const up = chg >= 0;
     const volNote = r.volumeRatio && r.volumeRatio >= 1.5 ? ` Hacim ortalamanın ${r.volumeRatio.toFixed(1)}x üzerinde — hareketin arkasında para var.` : '';
+    const rsiNote = r.rsi !== null ? ` RSI ${r.rsi.toFixed(0)}${r.atrPct !== null ? `, ATR %${r.atrPct.toFixed(1)}` : ''}.` : '.';
     push(
       TAG_OF[r.def.asset],
       `${r.def.symbol} ${tfLabel} ${fmtPct(chg)} ${up ? 'yükseldi' : 'düştü'}`,
-      `${r.def.name} (${r.def.symbol}) ${tfLabel} ${fmtPct(chg)} ${up ? 'prim' : 'gerileme'} yaptı.${volNote} AI skoru ${r.signal.score}, sinyal: ${r.signal.action}.`,
+      `${r.def.name} ${tfLabel} ${fmtPct(chg)} ${up ? 'prim' : 'gerileme'} yaptı, fiyat ${r.signal.price.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}.${volNote}${rsiNote} AI ${r.signal.score > 0 ? '+' : ''}${r.signal.score} puan, sinyal ${r.signal.action}, güven %${r.signal.confidence}.`,
       up ? 'positive' : 'negative',
       [r.def.symbol],
       Math.abs(chg) * 1.3 + (r.volumeRatio && r.volumeRatio >= 1.5 ? 1.2 : 0),
@@ -69,13 +70,16 @@ export function generateMarketBrief(rows: NewsSourceRow[], tf: Timeframe): NewsI
 
   // 2) Güçlü sinyaller
   for (const r of rows) {
+    if (r.signal.action !== 'GÜÇLÜ AL' && r.signal.action !== 'GÜÇLÜ SAT') continue;
+    const slDist = (Math.abs(r.signal.price - r.signal.stopLoss) / r.signal.price) * 100;
+    const tpDist = (Math.abs(r.signal.takeProfit - r.signal.price) / r.signal.price) * 100;
     if (r.signal.action === 'GÜÇLÜ AL') {
-      push(TAG_OF[r.def.asset], `${r.def.symbol}: GÜÇLÜ AL sinyali (${r.signal.score} skor)`,
-        `20+ indikatörün ağırlıklı oylamasında ${r.signal.bullVotes} AL / ${r.signal.bearVotes} SAT; güven %${r.signal.confidence}. ATR tabanlı SL ${r.signal.stopLoss.toFixed(2)}, TP ${r.signal.takeProfit.toFixed(2)}, risk/ödül 1:${r.signal.riskReward}.`,
+      push(TAG_OF[r.def.asset], `${r.def.symbol}: GÜÇLÜ AL — +${r.signal.score} skor`,
+        `${r.signal.bullVotes} AL / ${r.signal.bearVotes} SAT oyu, güven %${r.signal.confidence}. SL ${r.signal.stopLoss.toFixed(2)} (-%${slDist.toFixed(1)}), TP ${r.signal.takeProfit.toFixed(2)} (+%${tpDist.toFixed(1)}), 1:${r.signal.riskReward} R/R.`,
         'positive', [r.def.symbol], 5);
-    } else if (r.signal.action === 'GÜÇLÜ SAT') {
-      push(TAG_OF[r.def.asset], `${r.def.symbol}: GÜÇLÜ SAT sinyali (${r.signal.score} skor)`,
-        `İndikatör oylamasında ${r.signal.bearVotes} SAT / ${r.signal.bullVotes} AL; güven %${r.signal.confidence}. Long pozisyonlar için dikkat, ATR bazlı SL/TP geçerli.`,
+    } else {
+      push(TAG_OF[r.def.asset], `${r.def.symbol}: GÜÇLÜ SAT — ${r.signal.score} skor`,
+        `${r.signal.bearVotes} SAT / ${r.signal.bullVotes} AL oyu, güven %${r.signal.confidence}. SL ${r.signal.stopLoss.toFixed(2)} (+%${slDist.toFixed(1)}), TP ${r.signal.takeProfit.toFixed(2)} (-%${tpDist.toFixed(1)}). Long pozisyonlar için dikkat.`,
         'negative', [r.def.symbol], 5);
     }
   }
@@ -117,9 +121,10 @@ export function generateMarketBrief(rows: NewsSourceRow[], tf: Timeframe): NewsI
   const bull = rows.filter((r) => r.signal.score > 0).length;
   const bear = rows.filter((r) => r.signal.score < 0).length;
   const avg = rows.reduce((a, r) => a + (r.changePct ?? 0), 0) / Math.max(1, rows.length);
+  const strong = rows.filter((r) => Math.abs(r.signal.score) >= 60).length;
   const mood = bull >= bear ? (bull - bear >= 10 ? 'topyekûn alım iştahı' : 'ılımlı pozitif hava') : (bear - bull >= 10 ? 'topyekûn satış baskısı' : 'ılımlı negatif hava');
   push('Genel', `Piyasa nabzı: ${mood}`,
-    `İzlenen 32 sembolün ${bull} tanesinde alış, ${bear} tanesinde satış baskısı var; ortalama ${tfLabel} değişim %${avg.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}. Haberler ve AI bülteni yatırım tavsiyesi değildir.`,
+    `Taranan ${rows.length} sembolün ${bull}'unda alış, ${bear}'sinde satış baskısı; ${strong} sembolde güçlü (±60) sinyal. Ortalama ${tfLabel} değişim ${avg >= 0 ? '+' : ''}%${avg.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}. Bu bülten yatırım tavsiyesi değildir.`,
     avg >= 0 ? 'positive' : 'negative', [], 1.5);
 
   // Sembol başına en fazla 2 bülten kalemi — çeşitlilik
