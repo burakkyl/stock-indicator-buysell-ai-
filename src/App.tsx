@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Candle, SignalResult, SymbolDef, Timeframe, AssetClass } from './lib/types';
-import { SYMBOLS, TIMEFRAMES, generateCandles, loadCandles, fmtPrice } from './lib/data';
+import { SYMBOLS, TIMEFRAMES, loadCandles, fmtPrice } from './lib/data';
 import { computeIndicators } from './lib/indicators';
 import { generateSignal } from './lib/signals';
 import { generateAIReport } from './lib/ai';
 import { computeRating } from './lib/rating';
 import { fetchLiveHeadlines, generateMarketBrief, type NewsItem } from './lib/news';
 import { cachedTfVerdicts } from './lib/multiTf';
+import { marketStatus, isMarketOpen } from './lib/marketHours';
 import SymbolDetail, { type OverlayVisibility } from './components/SymbolDetail';
 import RatingGauge from './components/RatingGauge';
 import NewsHub, { NewsCard } from './components/NewsHub';
@@ -55,6 +56,9 @@ export default function App() {
   const [search, setSearch] = useState('');
   const [align, setAlign] = useState<Record<string, AlignmentEntry>>({});
   const [detailOpen, setDetailOpen] = useState(false);
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => { const t = setInterval(() => setNow(new Date()), 30000); return () => clearInterval(t); }, []);
+  const [scanNonce, setScanNonce] = useState(0);
   const [liveNews, setLiveNews] = useState<NewsItem[]>([]);
   useEffect(() => { fetchLiveHeadlines().then(setLiveNews); }, []);
   const [showTour, setShowTour] = useState(() => !hasSeenTour());
@@ -78,26 +82,32 @@ export default function App() {
     return () => { alive = false; };
   }, [symbol, tf]);
 
-  // Tüm piyasayı tara
-  const runScan = () => {
+  // Tüm piyasayı GERÇEK veriyle tara (Binance + Yahoo; olmazsa sentetik) — 90sn önbellekli
+  const runScan = () => setScanNonce((n) => n + 1);
+  useEffect(() => {
+    let alive = true;
     setScanning(true);
     const rows: ScanRow[] = [];
     let i = 0;
-    const step = () => {
+    const step = async () => {
+      if (!alive) return;
       const batch = SYMBOLS.slice(i, i + 6);
-      for (const d of batch) {
-        const c = generateCandles(d, tf);
+      const results = await Promise.all(batch.map(async (d) => {
+        const { candles: c } = await loadCandles(d, tf);
         const s = generateSignal(c);
         const ind = computeIndicators(c);
-        rows.push({ def: d, candles: c, signal: s, changePct: ind.changePct, rsi: ind.rsi, adx: ind.adx, volumeRatio: ind.volumeRatio, atrPct: ind.atrPct });
-      }
+        return { def: d, candles: c, signal: s, changePct: ind.changePct, rsi: ind.rsi, adx: ind.adx, volumeRatio: ind.volumeRatio, atrPct: ind.atrPct } as ScanRow;
+      }));
+      rows.push(...results);
       i += 6;
+      if (!alive) return;
+      setScan([...rows]);
       if (i < SYMBOLS.length) setTimeout(step, 0);
-      else { setScan(rows); setScanning(false); }
+      else setScanning(false);
     };
     step();
-  };
-  useEffect(() => { runScan(); }, [tf]);
+    return () => { alive = false; };
+  }, [tf, scanNonce]);
 
   // 6/6 vade uyumunu tüm semboller için (bir kez, parçalı)
   useEffect(() => {
@@ -126,13 +136,22 @@ export default function App() {
   const ai = useMemo(() => (candles.length >= 60 ? generateAIReport(candles, def) : null), [candles, def]);
   const rating = useMemo(() => (signal ? computeRating(signal) : null), [signal]);
 
+  const openRows = useMemo(() => scan.filter((r) => isMarketOpen(r.def, now)), [scan, now]);
+  const closedTitles = useMemo(() => {
+    const t = new Set<string>();
+    for (const d of SYMBOLS) {
+      const st = marketStatus(d, now);
+      if (!st.open && d.exchange !== 'binance') t.add(st.title);
+    }
+    return [...t];
+  }, [now]);
   const opportunities = useMemo(
-    () => [...scan].filter((r) => r.signal.action !== 'BEKLE').sort((a, b) => b.signal.confidence - a.signal.confidence).slice(0, 6),
-    [scan]
+    () => [...openRows].filter((r) => r.signal.action !== 'BEKLE').sort((a, b) => b.signal.confidence - a.signal.confidence).slice(0, 6),
+    [openRows]
   );
   const cheapest = useMemo(
-    () => [...scan].filter((r) => r.def.asset === 'hisse').sort((a, b) => a.signal.price - b.signal.price).slice(0, 8),
-    [scan]
+    () => [...openRows].filter((r) => r.def.asset === 'hisse').sort((a, b) => a.signal.price - b.signal.price).slice(0, 8),
+    [openRows]
   );
   const filteredScan = useMemo(() => {
     let rows = scan;
@@ -148,12 +167,13 @@ export default function App() {
       .sort((a, b) => b.rating.value - a.rating.value || b.signal.confidence - a.signal.confidence),
     [scan]
   );
-  const strongBuys = useMemo(() => ranked.filter((r) => r.rating.value >= 4).slice(0, 6), [ranked]);
+  const rankedOpen = useMemo(() => ranked.filter((r) => isMarketOpen(r.def, now)), [ranked, now]);
+  const strongBuys = useMemo(() => rankedOpen.filter((r) => r.rating.value >= 4).slice(0, 6), [rankedOpen]);
   const spotlight = useMemo(
-    () => ranked.find((r) => r.signal.action !== 'BEKLE' && r.rating.value >= 4)
-      ?? ranked.find((r) => r.signal.action !== 'BEKLE')
-      ?? ranked[0] ?? null,
-    [ranked]
+    () => rankedOpen.find((r) => r.signal.action !== 'BEKLE' && r.rating.value >= 4)
+      ?? rankedOpen.find((r) => r.signal.action !== 'BEKLE')
+      ?? rankedOpen[0] ?? null,
+    [rankedOpen]
   );
   const searchResults = useMemo(() => {
     const q = search.trim().toLocaleLowerCase('tr');
@@ -171,13 +191,13 @@ export default function App() {
 
   // 6/6 (veya 5/6) vade uyumu listeleri
   const allTfLists = useMemo(() => {
-    const rows = Object.values(align);
+    const rows = Object.values(align).filter((r) => isMarketOpen(r.def, now));
     const strictBuy = rows.filter((r) => r.buyCount === 6).sort((a, b) => b.strength - a.strength);
     const strictSell = rows.filter((r) => r.sellCount === 6).sort((a, b) => a.strength - b.strength);
     const softBuy = strictBuy.length === 0 ? rows.filter((r) => r.buyCount >= 5).sort((a, b) => b.buyCount - a.buyCount || b.strength - a.strength) : [];
     const softSell = strictSell.length === 0 ? rows.filter((r) => r.sellCount >= 5).sort((a, b) => b.sellCount - a.sellCount || a.strength - b.strength) : [];
     return { strictBuy, strictSell, softBuy, softSell };
-  }, [align]);
+  }, [align, now]);
 
   const openSymbol = (s: string) => { setSymbol(s); setDetailOpen(true); };
   const toggleWatch = (s: string) => setWatch((w) => (w.includes(s) ? w.filter((x) => x !== s) : [...w, s]));
@@ -214,6 +234,9 @@ export default function App() {
             <p className="muted small" style={{ margin: '4px 0 0' }}>{meta.desc}</p>
           </div>
         </div>
+        {!rows.some((r) => isMarketOpen(r.def, now)) && (
+          <p className="closed-strip" role="status">🔒 Bu piyasa şu an kapalı — gösterilen fiyatlar son kapanış verisidir, sinyaller gün içi taze değildir.</p>
+        )}
         <div className="stat-strip" aria-label="Piyasa özeti">
           <div className="stat-cell"><span className="stat-num up mono">{ups}</span><span className="muted small">Yükselen</span></div>
           <div className="stat-cell"><span className="stat-num down mono">{downs}</span><span className="muted small">Düşen</span></div>
@@ -243,6 +266,7 @@ export default function App() {
                 <span className={`muted small mono ${(r.changePct ?? 0) >= 0 ? 'up' : 'down'}`}>{(r.changePct ?? 0) >= 0 ? '▲' : '▼'} %{fmt(Math.abs(r.changePct ?? 0))}</span>
               </div>
               <div className="market-row-right">
+                {!isMarketOpen(r.def, now) && <span className="pill sm closed-pill">Kapalı</span>}
                 <span className="pill sm" style={{ background: r.rating.band.color + '22', color: r.rating.band.color }}>
                   {r.rating.value.toLocaleString('tr-TR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}/5
                 </span>
@@ -309,7 +333,10 @@ export default function App() {
             <section className="hero">
               <span className="hero-eyebrow">⚡ AI destekli piyasa radarı</span>
               <h1>Günün <em>Fırsatları</em></h1>
-              <p>32 sembol • 20+ indikatör • 5 üzerinden AI puanı. {scanning ? 'Piyasalar taranıyor…' : 'Tarama tamamlandı.'}</p>
+              <p>32 sembol • 20+ indikatör • 5 üzerinden AI puanı. {scanning ? 'Piyasalar gerçek verilerle taranıyor…' : 'Tarama tamamlandı.'} Yalnız açık piyasalar listelenir.</p>
+              {closedTitles.length > 0 && (
+                <p className="closed-strip" role="status">🔒 Şu an kapalı: <strong>{closedTitles.join(', ')}</strong> — kapalı piyasaların sembolleri ana ekranda gösterilmez. Kripto 7/24 açık.</p>
+              )}
               <div className="tf-row">
                 {TIMEFRAMES.map((t) => (
                   <button key={t.id} className={tf === t.id ? 'chip active' : 'chip'} onClick={() => setTf(t.id)}>{t.label}</button>
@@ -330,6 +357,7 @@ export default function App() {
             {/* 🔥 ANIN FIRSATI */}
             <h2 className="section-title">🔥 Anın Fırsatı <small>(5 üzerinden en yüksek puan)</small></h2>
             {scanning && !spotlight && <p className="muted">Piyasalar taranıyor…</p>}
+            {!scanning && !spotlight && <p className="muted">Şu an açık hiçbir piyasada sinyal üreten fırsat yok. Kripto 7/24 açık — çip filtresini deneyin.</p>}
             {spotlight && (
               <div className="moment">
                 <button className="moment-card" onClick={() => openSymbol(spotlight.def.symbol)}>
@@ -383,7 +411,7 @@ export default function App() {
                 ))}
               </div>
             )}
-            {!scanning && opportunities.length === 0 && <p className="muted">Şu an güçlü sinyal yok — piyasalar yatay. Aşağıdaki skor sıralamasına göz atın.</p>}
+            {!scanning && opportunities.length === 0 && <p className="muted">Şu an güçlü sinyal yok — piyasalar yatay ya da kapalı (kapalı piyasalar gizlenir).</p>}
             <div className="cards">
               {opportunities.map((r) => (
                 <button key={r.def.symbol} className="card opp" onClick={() => openSymbol(r.def.symbol)}>
@@ -401,7 +429,8 @@ export default function App() {
               ))}
             </div>
 
-            <h2 className="section-title">💸 En Ucuz Hisseler</h2>
+            <h2 className="section-title">💸 En Ucuz Hisseler <small>(yalnız açık borsalar)</small></h2>
+            {!scanning && cheapest.length === 0 && <p className="muted">Şu an açık hisse piyasası yok (ABD & BIST kapalı). Mumlar son kapanış verisiyle detaydan izlenebilir.</p>}
             <div className="list">
               {cheapest.map((r) => (
                 <button key={r.def.symbol} className="row" onClick={() => openSymbol(r.def.symbol)}>
@@ -474,7 +503,7 @@ export default function App() {
             <div className="list">
               {filteredScan.map((r) => (
                 <button key={r.def.symbol} className="row" onClick={() => openSymbol(r.def.symbol)}>
-                  <div><strong>{r.def.symbol}</strong><span className="muted">{r.def.name} • {r.def.asset} • güven %{r.signal.confidence}</span></div>
+                  <div><strong>{r.def.symbol}{!isMarketOpen(r.def, now) && <em className="closed-inline">KAPALI</em>}</strong><span className="muted">{r.def.name} • {r.def.asset} • güven %{r.signal.confidence}</span></div>
                   <div className="row-right">
                     <strong>{fmtPrice(r.signal.price)}</strong>
                     <span className="pill sm" style={{ color: actionColor(r.signal.action) }}>{r.signal.action}</span>
@@ -555,6 +584,7 @@ export default function App() {
                       <strong>{s}</strong>
                       <span className="muted">{r ? `${r.def.name} • ${fmtPrice(r.signal.price)} ${r.def.currency}` : ''}</span>
                     </button>
+                    {!isMarketOpen(SYMBOLS.find((x) => x.symbol === s) || def, now) && <span className="pill sm closed-pill">Kapalı</span>}
                     {r && <span className="pill sm" style={{ color: actionColor(r.signal.action) }}>{r.signal.action}</span>}
                     <button className="icon-btn" onClick={() => toggleWatch(s)}>✕</button>
                   </div>

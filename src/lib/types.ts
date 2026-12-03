@@ -1,4 +1,5 @@
 export type AssetClass = 'kripto' | 'forex' | 'hisse' | 'emtia';
+export type Exchange = 'binance' | 'us' | 'bist' | 'fx' | 'commodity';
 export type Timeframe = '1m' | '5m' | '15m' | '1h' | '4h' | '1D';
 
 export interface Candle {
@@ -18,6 +19,8 @@ export interface SymbolDef {
   volatility: number;  // mum başına tipik % volatilite (örn 0.012 = %1.2)
   drift: number;       // mum başına trend eğilimi
   binance?: string;    // Binance sembolü varsa canlı veri denenir
+  yahoo?: string;      // Yahoo Finance ticker'ı (anahtarsız v8 chart endpoint)
+  exchange: Exchange;  // piyasa saati ve kapalılık durumu için
   currency: string;
 }
 

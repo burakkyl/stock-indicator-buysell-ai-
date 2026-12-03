@@ -3,6 +3,7 @@ import type { AIReport, Candle, IndicatorSnapshot, SignalResult, SymbolDef, Time
 import { SYMBOLS, TIMEFRAMES, fmtPrice, loadCandles } from '../lib/data';
 import { computeRating } from '../lib/rating';
 import { cachedTfVerdicts, verdictClass, type TfVerdict } from '../lib/multiTf';
+import { marketStatus } from '../lib/marketHours';
 import { generateSignal } from '../lib/signals';
 import CandleChart from './CandleChart';
 import RatingGauge from './RatingGauge';
@@ -60,6 +61,9 @@ export default function SymbolDetail({
   const rating = signal ? computeRating(signal) : null;
   const [showAllIndicators, setShowAllIndicators] = useState(false);
   const [showAllVotes, setShowAllVotes] = useState(false);
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => { const t = setInterval(() => setNow(new Date()), 30000); return () => clearInterval(t); }, []);
+  const mStatus = useMemo(() => marketStatus(def, now), [def, now]);
 
   // 6 vade için AL/SAT hakemleri: önce önbellekten anında, kriptolarda canlıyla güncellenir
   const [verdicts, setVerdicts] = useState<TfVerdict[]>(() => cachedTfVerdicts(def));
@@ -107,6 +111,17 @@ export default function SymbolDetail({
 
   return (
     <div className="symbol-detail">
+      {/* Piyasa kapalıysa net uyarı */}
+      {!mStatus.open && (
+        <div className="market-closed" role="status">
+          <span className="mc-icon" aria-hidden="true">🔒</span>
+          <div className="mc-body">
+            <strong>Piyasa şu an kapalı{source === 'simüle' ? ' — gösterilen seri simüle' : ' — son kapanış verisi gösteriliyor'}</strong>
+            <small>{mStatus.note}. Sinyaller taze işlem verisine değil, kapatış verisine dayanır — seans açılınca yenileyin.</small>
+          </div>
+        </div>
+      )}
+
       {/* Sembol seçici + izleme listesi */}
       <div className="picker">
         <select value={symbol} onChange={(e) => onSymbolChange(e.target.value)} aria-label="Sembol seç">
@@ -157,7 +172,7 @@ export default function SymbolDetail({
                 <span className="cmd-symbol">{def.symbol}<em>{def.name}</em></span>
                 <span className="cmd-price mono">{fmtPrice(signal.price)}<small>{def.currency}</small></span>
                 <span className={`cmd-change mono ${(ind.changePct ?? 0) >= 0 ? 'up' : 'down'}`}>
-                  {(ind.changePct ?? 0) >= 0 ? '▲' : '▼'} %{fmt(Math.abs(ind.changePct ?? 0))} · {source === 'canlı' ? 'Canlı' : 'Simüle'}
+                  {(ind.changePct ?? 0) >= 0 ? '▲' : '▼'} %{fmt(Math.abs(ind.changePct ?? 0))} · {!mStatus.open ? 'Kapanış' : source === 'canlı' ? 'Canlı' : 'Simüle'}
                 </span>
               </div>
               <div className="cmd-action" style={{ color: actionColor(signal.action) }}>

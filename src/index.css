@@ -388,3 +388,14 @@ body {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001s !important; animation-iteration-count: 1 !important; transition-duration: .001s !important; }
 }
+
+/* ===== Kapalı piyasa uyarıları ===== */
+.market-closed { display: flex; gap: 12px; align-items: center; background: rgba(240, 185, 11, .09); border: 1px solid rgba(240, 185, 11, .45); border-left: 4px solid var(--accent); border-radius: 14px; padding: 11px 13px; margin: 2px 0 12px; color: #f5d771; }
+.mc-icon { font-size: 22px; }
+.mc-body { display: grid; gap: 3px; }
+.mc-body strong { font-size: 12px; letter-spacing: .2px; }
+.mc-body small { color: #b9a45e; font-size: 10.5px; line-height: 1.5; }
+.closed-strip { background: rgba(240, 185, 11, .08); border: 1px solid rgba(240, 185, 11, .35); border-radius: 11px; padding: 8px 11px; color: #e8cf8f; font-size: 11px; line-height: 1.55; margin: 8px 0 0; }
+.closed-strip strong { color: var(--accent); font-weight: 700; }
+.closed-pill { color: var(--accent) !important; border: 1px solid rgba(240, 185, 11, .45); background: rgba(240, 185, 11, .1); }
+.closed-inline { font-style: normal; font-size: 8.5px; font-weight: 800; letter-spacing: 1px; vertical-align: 2px; margin-left: 6px; color: #0b0e11; background: var(--accent); border-radius: 5px; padding: 2px 5px; }
