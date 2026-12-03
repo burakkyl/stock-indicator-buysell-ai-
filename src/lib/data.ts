@@ -21,41 +21,41 @@ export const TIMEFRAMES: { id: Timeframe; label: string; seconds: number; binanc
 
 export const SYMBOLS: SymbolDef[] = [
   // Kripto (Binance canlı)
-  { symbol: 'BTC/USDT', name: 'Bitcoin', asset: 'kripto', basePrice: 97400, volatility: 0.011, drift: 0.0004, binance: 'BTCUSDT', currency: 'USDT' },
-  { symbol: 'ETH/USDT', name: 'Ethereum', asset: 'kripto', basePrice: 3420, volatility: 0.014, drift: 0.0004, binance: 'ETHUSDT', currency: 'USDT' },
-  { symbol: 'SOL/USDT', name: 'Solana', asset: 'kripto', basePrice: 214, volatility: 0.02, drift: 0.0005, binance: 'SOLUSDT', currency: 'USDT' },
-  { symbol: 'XRP/USDT', name: 'Ripple', asset: 'kripto', basePrice: 2.38, volatility: 0.022, drift: 0.0003, binance: 'XRPUSDT', currency: 'USDT' },
-  { symbol: 'DOGE/USDT', name: 'Dogecoin', asset: 'kripto', basePrice: 0.32, volatility: 0.026, drift: 0.0002, binance: 'DOGEUSDT', currency: 'USDT' },
-  { symbol: 'ADA/USDT', name: 'Cardano', asset: 'kripto', basePrice: 0.98, volatility: 0.02, drift: 0.0003, binance: 'ADAUSDT', currency: 'USDT' },
-  { symbol: 'AVAX/USDT', name: 'Avalanche', asset: 'kripto', basePrice: 38.5, volatility: 0.022, drift: 0.0003, binance: 'AVAXUSDT', currency: 'USDT' },
-  { symbol: 'LINK/USDT', name: 'Chainlink', asset: 'kripto', basePrice: 22.4, volatility: 0.02, drift: 0.0003, binance: 'LINKUSDT', currency: 'USDT' },
+  { symbol: 'BTC/USDT', name: 'Bitcoin', asset: 'kripto', basePrice: 97400, volatility: 0.011, drift: 0.0004, binance: 'BTCUSDT', exchange: 'binance', currency: 'USDT' },
+  { symbol: 'ETH/USDT', name: 'Ethereum', asset: 'kripto', basePrice: 3420, volatility: 0.014, drift: 0.0004, binance: 'ETHUSDT', exchange: 'binance', currency: 'USDT' },
+  { symbol: 'SOL/USDT', name: 'Solana', asset: 'kripto', basePrice: 214, volatility: 0.02, drift: 0.0005, binance: 'SOLUSDT', exchange: 'binance', currency: 'USDT' },
+  { symbol: 'XRP/USDT', name: 'Ripple', asset: 'kripto', basePrice: 2.38, volatility: 0.022, drift: 0.0003, binance: 'XRPUSDT', exchange: 'binance', currency: 'USDT' },
+  { symbol: 'DOGE/USDT', name: 'Dogecoin', asset: 'kripto', basePrice: 0.32, volatility: 0.026, drift: 0.0002, binance: 'DOGEUSDT', exchange: 'binance', currency: 'USDT' },
+  { symbol: 'ADA/USDT', name: 'Cardano', asset: 'kripto', basePrice: 0.98, volatility: 0.02, drift: 0.0003, binance: 'ADAUSDT', exchange: 'binance', currency: 'USDT' },
+  { symbol: 'AVAX/USDT', name: 'Avalanche', asset: 'kripto', basePrice: 38.5, volatility: 0.022, drift: 0.0003, binance: 'AVAXUSDT', exchange: 'binance', currency: 'USDT' },
+  { symbol: 'LINK/USDT', name: 'Chainlink', asset: 'kripto', basePrice: 22.4, volatility: 0.02, drift: 0.0003, binance: 'LINKUSDT', exchange: 'binance', currency: 'USDT' },
   // Forex + emtia
-  { symbol: 'EUR/USD', name: 'Euro / Dolar', asset: 'forex', basePrice: 1.058, volatility: 0.0016, drift: 0.00002, currency: 'USD' },
-  { symbol: 'GBP/USD', name: 'Sterlin / Dolar', asset: 'forex', basePrice: 1.267, volatility: 0.0018, drift: 0.00002, currency: 'USD' },
-  { symbol: 'USD/TRY', name: 'Dolar / TL', asset: 'forex', basePrice: 34.6, volatility: 0.0022, drift: 0.00008, currency: 'TRY' },
-  { symbol: 'EUR/TRY', name: 'Euro / TL', asset: 'forex', basePrice: 36.6, volatility: 0.0022, drift: 0.00008, currency: 'TRY' },
-  { symbol: 'USD/JPY', name: 'Dolar / Yen', asset: 'forex', basePrice: 154.2, volatility: 0.002, drift: 0.00002, currency: 'JPY' },
-  { symbol: 'XAU/USD', name: 'Altın (Ons)', asset: 'emtia', basePrice: 2645, volatility: 0.004, drift: 0.0001, currency: 'USD' },
-  { symbol: 'XAG/USD', name: 'Gümüş (Ons)', asset: 'emtia', basePrice: 30.8, volatility: 0.007, drift: 0.0001, currency: 'USD' },
-  { symbol: 'BRENT', name: 'Brent Petrol', asset: 'emtia', basePrice: 72.4, volatility: 0.008, drift: 0.00005, currency: 'USD' },
+  { symbol: 'EUR/USD', name: 'Euro / Dolar', asset: 'forex', basePrice: 1.058, volatility: 0.0016, drift: 0.00002, yahoo: 'EURUSD=X', exchange: 'fx', currency: 'USD' },
+  { symbol: 'GBP/USD', name: 'Sterlin / Dolar', asset: 'forex', basePrice: 1.267, volatility: 0.0018, drift: 0.00002, yahoo: 'GBPUSD=X', exchange: 'fx', currency: 'USD' },
+  { symbol: 'USD/TRY', name: 'Dolar / TL', asset: 'forex', basePrice: 34.6, volatility: 0.0022, drift: 0.00008, yahoo: 'USDTRY=X', exchange: 'fx', currency: 'TRY' },
+  { symbol: 'EUR/TRY', name: 'Euro / TL', asset: 'forex', basePrice: 36.6, volatility: 0.0022, drift: 0.00008, yahoo: 'EURTRY=X', exchange: 'fx', currency: 'TRY' },
+  { symbol: 'USD/JPY', name: 'Dolar / Yen', asset: 'forex', basePrice: 154.2, volatility: 0.002, drift: 0.00002, yahoo: 'USDJPY=X', exchange: 'fx', currency: 'JPY' },
+  { symbol: 'XAU/USD', name: 'Altın (Ons)', asset: 'emtia', basePrice: 2645, volatility: 0.004, drift: 0.0001, yahoo: 'GC=F', exchange: 'commodity', currency: 'USD' },
+  { symbol: 'XAG/USD', name: 'Gümüş (Ons)', asset: 'emtia', basePrice: 30.8, volatility: 0.007, drift: 0.0001, yahoo: 'SI=F', exchange: 'commodity', currency: 'USD' },
+  { symbol: 'BRENT', name: 'Brent Petrol', asset: 'emtia', basePrice: 72.4, volatility: 0.008, drift: 0.00005, yahoo: 'BZ=F', exchange: 'commodity', currency: 'USD' },
   // ABD hisseleri
-  { symbol: 'AAPL', name: 'Apple', asset: 'hisse', basePrice: 232, volatility: 0.008, drift: 0.00015, currency: 'USD' },
-  { symbol: 'MSFT', name: 'Microsoft', asset: 'hisse', basePrice: 428, volatility: 0.007, drift: 0.00015, currency: 'USD' },
-  { symbol: 'NVDA', name: 'NVIDIA', asset: 'hisse', basePrice: 138, volatility: 0.016, drift: 0.0004, currency: 'USD' },
-  { symbol: 'TSLA', name: 'Tesla', asset: 'hisse', basePrice: 342, volatility: 0.02, drift: 0.0002, currency: 'USD' },
-  { symbol: 'AMZN', name: 'Amazon', asset: 'hisse', basePrice: 201, volatility: 0.009, drift: 0.00015, currency: 'USD' },
-  { symbol: 'META', name: 'Meta', asset: 'hisse', basePrice: 585, volatility: 0.011, drift: 0.0002, currency: 'USD' },
-  { symbol: 'GOOGL', name: 'Alphabet', asset: 'hisse', basePrice: 172, volatility: 0.009, drift: 0.00012, currency: 'USD' },
-  { symbol: 'AMD', name: 'AMD', asset: 'hisse', basePrice: 122, volatility: 0.014, drift: 0.0002, currency: 'USD' },
+  { symbol: 'AAPL', name: 'Apple', asset: 'hisse', basePrice: 232, volatility: 0.008, drift: 0.00015, yahoo: 'AAPL', exchange: 'us', currency: 'USD' },
+  { symbol: 'MSFT', name: 'Microsoft', asset: 'hisse', basePrice: 428, volatility: 0.007, drift: 0.00015, yahoo: 'MSFT', exchange: 'us', currency: 'USD' },
+  { symbol: 'NVDA', name: 'NVIDIA', asset: 'hisse', basePrice: 138, volatility: 0.016, drift: 0.0004, yahoo: 'NVDA', exchange: 'us', currency: 'USD' },
+  { symbol: 'TSLA', name: 'Tesla', asset: 'hisse', basePrice: 342, volatility: 0.02, drift: 0.0002, yahoo: 'TSLA', exchange: 'us', currency: 'USD' },
+  { symbol: 'AMZN', name: 'Amazon', asset: 'hisse', basePrice: 201, volatility: 0.009, drift: 0.00015, yahoo: 'AMZN', exchange: 'us', currency: 'USD' },
+  { symbol: 'META', name: 'Meta', asset: 'hisse', basePrice: 585, volatility: 0.011, drift: 0.0002, yahoo: 'META', exchange: 'us', currency: 'USD' },
+  { symbol: 'GOOGL', name: 'Alphabet', asset: 'hisse', basePrice: 172, volatility: 0.009, drift: 0.00012, yahoo: 'GOOGL', exchange: 'us', currency: 'USD' },
+  { symbol: 'AMD', name: 'AMD', asset: 'hisse', basePrice: 122, volatility: 0.014, drift: 0.0002, yahoo: 'AMD', exchange: 'us', currency: 'USD' },
   // BIST hisseleri (fiyatlar TL, yaklaşık referans)
-  { symbol: 'THYAO', name: 'Türk Hava Yolları', asset: 'hisse', basePrice: 312, volatility: 0.014, drift: 0.0002, currency: 'TRY' },
-  { symbol: 'ASELS', name: 'Aselsan', asset: 'hisse', basePrice: 78.5, volatility: 0.016, drift: 0.0003, currency: 'TRY' },
-  { symbol: 'BIMAS', name: 'BİM Mağazaları', asset: 'hisse', basePrice: 585, volatility: 0.009, drift: 0.00012, currency: 'TRY' },
-  { symbol: 'KRDMD', name: 'Kardemir', asset: 'hisse', basePrice: 28.4, volatility: 0.018, drift: 0.0001, currency: 'TRY' },
-  { symbol: 'SISE', name: 'Şişecam', asset: 'hisse', basePrice: 41.2, volatility: 0.013, drift: 0.0001, currency: 'TRY' },
-  { symbol: 'FROTO', name: 'Ford Otosan', asset: 'hisse', basePrice: 1045, volatility: 0.011, drift: 0.00015, currency: 'TRY' },
-  { symbol: 'TUPRS', name: 'Tüpraş', asset: 'hisse', basePrice: 142, volatility: 0.012, drift: 0.0001, currency: 'TRY' },
-  { symbol: 'AKBNK', name: 'Akbank', asset: 'hisse', basePrice: 62.8, volatility: 0.013, drift: 0.00015, currency: 'TRY' },
+  { symbol: 'THYAO', name: 'Türk Hava Yolları', asset: 'hisse', basePrice: 312, volatility: 0.014, drift: 0.0002, yahoo: 'THYAO.IS', exchange: 'bist', currency: 'TRY' },
+  { symbol: 'ASELS', name: 'Aselsan', asset: 'hisse', basePrice: 78.5, volatility: 0.016, drift: 0.0003, yahoo: 'ASELS.IS', exchange: 'bist', currency: 'TRY' },
+  { symbol: 'BIMAS', name: 'BİM Mağazaları', asset: 'hisse', basePrice: 585, volatility: 0.009, drift: 0.00012, yahoo: 'BIMAS.IS', exchange: 'bist', currency: 'TRY' },
+  { symbol: 'KRDMD', name: 'Kardemir', asset: 'hisse', basePrice: 28.4, volatility: 0.018, drift: 0.0001, yahoo: 'KRDMD.IS', exchange: 'bist', currency: 'TRY' },
+  { symbol: 'SISE', name: 'Şişecam', asset: 'hisse', basePrice: 41.2, volatility: 0.013, drift: 0.0001, yahoo: 'SISE.IS', exchange: 'bist', currency: 'TRY' },
+  { symbol: 'FROTO', name: 'Ford Otosan', asset: 'hisse', basePrice: 1045, volatility: 0.011, drift: 0.00015, yahoo: 'FROTO.IS', exchange: 'bist', currency: 'TRY' },
+  { symbol: 'TUPRS', name: 'Tüpraş', asset: 'hisse', basePrice: 142, volatility: 0.012, drift: 0.0001, yahoo: 'TUPRS.IS', exchange: 'bist', currency: 'TRY' },
+  { symbol: 'AKBNK', name: 'Akbank', asset: 'hisse', basePrice: 62.8, volatility: 0.013, drift: 0.00015, yahoo: 'AKBNK.IS', exchange: 'bist', currency: 'TRY' },
 ];
 
 function hashSeed(str: string): number {
@@ -132,12 +132,90 @@ async function fetchBinance(def: SymbolDef, tf: Timeframe): Promise<Candle[] | n
   }
 }
 
+/** Yahoo Finance anahtarsız v8 chart endpoint — hisse/forex/emtia için gerçek OHLCV. */
+const YAHOO_CFG: Record<Timeframe, { range: string; interval: string; agg4h?: boolean }> = {
+  '1m': { range: '1d', interval: '1m' },
+  '5m': { range: '5d', interval: '5m' },
+  '15m': { range: '5d', interval: '15m' },
+  '1h': { range: '1mo', interval: '60m' },
+  '4h': { range: '60d', interval: '60m', agg4h: true },
+  '1D': { range: '2y', interval: '1d' },
+};
+
+async function fetchYahooHost(host: string, ticker: string, range: string, interval: string, signal: AbortSignal) {
+  const res = await fetch(
+    `https://${host}/v8/finance/chart/${encodeURIComponent(ticker)}?range=${range}&interval=${interval}&events=history&includePrePost=false`,
+    { signal }
+  );
+  if (!res.ok) return null;
+  return res.json();
+}
+
+async function fetchYahoo(def: SymbolDef, tf: Timeframe): Promise<Candle[] | null> {
+  if (!def.yahoo) return null;
+  const cfg = YAHOO_CFG[tf];
+  try {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 6000);
+    let json: any = null;
+    for (const host of ['query1.finance.yahoo.com', 'query2.finance.yahoo.com']) {
+      try { json = await fetchYahooHost(host, def.yahoo, cfg.range, cfg.interval, ctrl.signal); } catch { json = null; }
+      if (json) break;
+    }
+    clearTimeout(t);
+    const r = json?.chart?.result?.[0];
+    const ts: number[] | undefined = r?.timestamp;
+    const q = r?.indicators?.quote?.[0];
+    if (!ts || !q || ts.length < 30) return null;
+    let rows: Candle[] = [];
+    for (let i = 0; i < ts.length; i++) {
+      const open = q.open?.[i], high = q.high?.[i], low = q.low?.[i], close = q.close?.[i];
+      if (![open, high, low, close].every((n: any) => typeof n === 'number' && Number.isFinite(n))) continue;
+      rows.push({
+        time: ts[i], open, high, low, close,
+        volume: typeof q.volume?.[i] === 'number' && Number.isFinite(q.volume[i]) ? q.volume[i] : 0,
+      });
+    }
+    if (cfg.agg4h) {
+      // Yahoo 4 saatlik vade vermez → 1sa mumları 4'lü grupla birleştir (son gruptan hizalı)
+      const out: Candle[] = [];
+      for (let end = rows.length; end - 4 >= 0; end -= 4) {
+        const g = rows.slice(end - 4, end);
+        out.unshift({
+          time: g[0].time, open: g[0].open,
+          high: Math.max(...g.map((x) => x.high)), low: Math.min(...g.map((x) => x.low)),
+          close: g[3].close, volume: g.reduce((a, x) => a + x.volume, 0),
+        });
+      }
+      rows = out;
+    }
+    return rows.length >= 30 ? rows.slice(-220) : null;
+  } catch {
+    return null;
+  }
+}
+
 export interface LoadedData { candles: Candle[]; source: 'canlı' | 'simüle'; }
 
+/** Aynı sembol+vade için kısa süreli önbellek (taraflar arası istek fırtınasını önler) */
+const candleCache = new Map<string, { at: number; data: LoadedData }>();
+const CACHE_TTL_MS = 90_000;
+
 export async function loadCandles(def: SymbolDef, tf: Timeframe): Promise<LoadedData> {
-  const live = await fetchBinance(def, tf);
-  if (live && live.length >= 30) return { candles: live, source: 'canlı' };
-  return { candles: generateCandles(def, tf), source: 'simüle' };
+  const key = `${def.symbol}:${tf}`;
+  const hit = candleCache.get(key);
+  if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.data;
+
+  let data: LoadedData | null = null;
+  const binance = await fetchBinance(def, tf);
+  if (binance && binance.length >= 30) data = { candles: binance, source: 'canlı' };
+  if (!data) {
+    const yahoo = await fetchYahoo(def, tf);
+    if (yahoo && yahoo.length >= 30) data = { candles: yahoo, source: 'canlı' };
+  }
+  if (!data) data = { candles: generateCandles(def, tf), source: 'simüle' };
+  candleCache.set(key, { at: Date.now(), data });
+  return data;
 }
 
 export function fmtPrice(n: number): string {
