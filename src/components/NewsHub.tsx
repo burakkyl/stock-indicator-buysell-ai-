@@ -18,7 +18,7 @@ function sentimentPill(s: NewsSentiment) {
   return { label: '● Nötr', color: '#9aa7bd' };
 }
 
-function NewsCard({ item, onOpenSymbol }: { item: NewsItem; onOpenSymbol: (s: string) => void }) {
+export function NewsCard({ item, onOpenSymbol }: { item: NewsItem; onOpenSymbol: (s: string) => void }) {
   const sent = sentimentPill(item.sentiment);
   const url = ('url' in item && typeof (item as { url?: unknown }).url === 'string') ? (item as unknown as { url: string }).url : undefined;
 

@@ -5,11 +5,11 @@ import { computeIndicators } from './lib/indicators';
 import { generateSignal } from './lib/signals';
 import { generateAIReport } from './lib/ai';
 import { computeRating } from './lib/rating';
-import { generateMarketBrief } from './lib/news';
+import { fetchLiveHeadlines, generateMarketBrief, type NewsItem } from './lib/news';
 import { cachedTfVerdicts } from './lib/multiTf';
 import SymbolDetail, { type OverlayVisibility } from './components/SymbolDetail';
 import RatingGauge from './components/RatingGauge';
-import NewsHub from './components/NewsHub';
+import NewsHub, { NewsCard } from './components/NewsHub';
 import Tour, { hasSeenTour } from './components/Tour';
 
 type Tab = 'home' | 'hisse' | 'kripto' | 'forex' | 'emtia' | 'signals' | 'ai' | 'news' | 'watch';
@@ -55,6 +55,8 @@ export default function App() {
   const [search, setSearch] = useState('');
   const [align, setAlign] = useState<Record<string, AlignmentEntry>>({});
   const [detailOpen, setDetailOpen] = useState(false);
+  const [liveNews, setLiveNews] = useState<NewsItem[]>([]);
+  useEffect(() => { fetchLiveHeadlines().then(setLiveNews); }, []);
   const [showTour, setShowTour] = useState(() => !hasSeenTour());
 
   const def = SYMBOLS.find((s) => s.symbol === symbol) || SYMBOLS[0];
@@ -164,7 +166,8 @@ export default function App() {
     () => scan.map((r) => ({ def: r.def, signal: r.signal, changePct: r.changePct, rsi: r.rsi, adx: r.adx, volumeRatio: r.volumeRatio, atrPct: r.atrPct })),
     [scan]
   );
-  const briefTeaser = useMemo(() => generateMarketBrief(newsRows, tf).slice(0, 2), [newsRows, tf]);
+  const briefTeaser = useMemo(() => generateMarketBrief(newsRows, tf).slice(0, 4), [newsRows, tf]);
+  const homeNews = useMemo(() => (liveNews.length ? liveNews : briefTeaser).slice(0, 4), [liveNews, briefTeaser]);
 
   // 6/6 (veya 5/6) vade uyumu listeleri
   const allTfLists = useMemo(() => {
@@ -259,14 +262,9 @@ export default function App() {
       <header className="topbar">
         <div className="logo" aria-label="StockAI BuySell">
           <svg className="logo-mark" viewBox="0 0 40 40" width="34" height="34" aria-hidden="true">
-            <defs>
-              <linearGradient id="lg-mark" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0" stopColor="#22d3ee" /><stop offset=".55" stopColor="#38bdf8" /><stop offset="1" stopColor="#34d399" />
-              </linearGradient>
-            </defs>
-            <rect x="2" y="2" width="36" height="36" rx="11" fill="url(#lg-mark)" />
-            <path d="M12 25.5 18 19l5 5 8.5-9.5" fill="none" stroke="#04121f" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
-            <circle cx="31.5" cy="14.5" r="2.3" fill="#04121f" />
+            <rect x="2" y="2" width="36" height="36" rx="11" fill="#f0b90b" />
+            <path d="M12 25.5 18 19l5 5 8.5-9.5" fill="none" stroke="#0b0e11" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+            <circle cx="31.5" cy="14.5" r="2.3" fill="#0b0e11" />
           </svg>
           <span className="logo-text">StockAI<em>BuySell</em></span>
         </div>
@@ -306,10 +304,9 @@ export default function App() {
         </div>
 
         {tab === 'home' && (
-          <>
+          <div className="home-grid">
+            <div className="home-main">
             <section className="hero">
-              <div className="hero-orb hero-orb-a" aria-hidden="true" />
-              <div className="hero-orb hero-orb-b" aria-hidden="true" />
               <span className="hero-eyebrow">⚡ AI destekli piyasa radarı</span>
               <h1>Günün <em>Fırsatları</em></h1>
               <p>32 sembol • 20+ indikatör • 5 üzerinden AI puanı. {scanning ? 'Piyasalar taranıyor…' : 'Tarama tamamlandı.'}</p>
@@ -404,32 +401,6 @@ export default function App() {
               ))}
             </div>
 
-            {/* ⚡ TÜM VADELERDE AYNI YÖN — 1dk'dan 1g'ye kadar */}
-            <h2 className="section-title">⚡ Tüm Vadelerde Aynı Yön <small>(6 vade: 1dk→1g)</small></h2>
-            <div className="tf-all-cols">
-              <div className="tf-col tf-col-buy">
-                <div className="tf-col-head">🔺 TÜM VADELERDE AL<small>{allTfLists.strictBuy.length ? `${allTfLists.strictBuy.length} sembol — 6/6 uyum` : allTfLists.softBuy.length ? '6/6 uyumu yok — en yakınlar (5/6)' : '6/6 uyumu yok'}</small></div>
-                {(allTfLists.strictBuy.length ? allTfLists.strictBuy : allTfLists.softBuy).slice(0, 5).map((r) => renderAlignmentPill(r, 'buy'))}
-                {!allTfLists.strictBuy.length && !allTfLists.softBuy.length && <p className="muted small tf-col-empty">Şu an tüm vadelerde hemfikir ALIŞ sembolü yok.</p>}
-              </div>
-              <div className="tf-col tf-col-sell">
-                <div className="tf-col-head">🔻 TÜM VADELERDE SAT<small>{allTfLists.strictSell.length ? `${allTfLists.strictSell.length} sembol — 6/6 uyum` : allTfLists.softSell.length ? '6/6 uyumu yok — en yakınlar (5/6)' : '6/6 uyumu yok'}</small></div>
-                {(allTfLists.strictSell.length ? allTfLists.strictSell : allTfLists.softSell).slice(0, 5).map((r) => renderAlignmentPill(r, 'sell'))}
-                {!allTfLists.strictSell.length && !allTfLists.softSell.length && <p className="muted small tf-col-empty">Şu an tüm vadelerde hemfikir SATIŞ sembolü yok.</p>}
-              </div>
-            </div>
-
-            {/* 📰 Piyasa Nabzı teaser */}
-            {briefTeaser.length > 0 && (
-              <button className="news-teaser" onClick={() => setTab('news')}>
-                <div className="news-teaser-head">
-                  <span className="news-teaser-title"><span className="live-dot" aria-hidden="true" /> Piyasa Nabzı</span>
-                  <span className="muted small">Haberleri aç →</span>
-                </div>
-                {briefTeaser.map((n) => <div key={n.id} className="news-teaser-item">• {n.title}</div>)}
-              </button>
-            )}
-
             <h2 className="section-title">💸 En Ucuz Hisseler</h2>
             <div className="list">
               {cheapest.map((r) => (
@@ -442,7 +413,38 @@ export default function App() {
                 </button>
               ))}
             </div>
-          </>
+            </div>
+            <aside className="home-side" aria-label="Güçlü sinyaller ve piyasa haberleri">
+              <section className="side-panel side-sell" aria-label="Tüm vadelerde sat verenler">
+                <div className="side-head">
+                  <span className="side-title">🔻 Güçlü Sat'lar</span>
+                  <small>{allTfLists.strictSell.length ? `${allTfLists.strictSell.length} sembol • 6/6 vadede SAT` : '6/6 uyumu yok — en yakınlar 5/6'}</small>
+                </div>
+                {(allTfLists.strictSell.length ? allTfLists.strictSell : allTfLists.softSell).slice(0, 5).map((r) => renderAlignmentPill(r, 'sell'))}
+                {!allTfLists.strictSell.length && !allTfLists.softSell.length && <p className="muted small side-empty">Şu an tüm vadelerde hemfikir SATIŞ sembolü yok — piyasalar sat baskısında değil.</p>}
+              </section>
+
+              <section className="side-panel side-buy" aria-label="Tüm vadelerde al verenler">
+                <div className="side-head">
+                  <span className="side-title">🔺 Güçlü Al'lar</span>
+                  <small>{allTfLists.strictBuy.length ? `${allTfLists.strictBuy.length} sembol • 6/6 vadede AL` : '6/6 uyumu yok — en yakınlar 5/6'}</small>
+                </div>
+                {(allTfLists.strictBuy.length ? allTfLists.strictBuy : allTfLists.softBuy).slice(0, 5).map((r) => renderAlignmentPill(r, 'buy'))}
+                {!allTfLists.strictBuy.length && !allTfLists.softBuy.length && <p className="muted small side-empty">Şu an tüm vadelerde hemfikir ALIŞ sembolü yok.</p>}
+              </section>
+
+              <section className="side-panel side-news" aria-label="Piyasa haberleri">
+                <div className="side-head">
+                  <span className="side-title"><span className="live-dot" aria-hidden="true" /> Piyasa Haberleri</span>
+                  <button className="side-all" onClick={() => setTab('news')}>Tümü →</button>
+                </div>
+                <div className="side-news-list">
+                  {homeNews.length === 0 && <p className="muted small">Haberler yükleniyor…</p>}
+                  {homeNews.map((item) => <NewsCard key={item.id} item={item} onOpenSymbol={openSymbol} />)}
+                </div>
+              </section>
+            </aside>
+          </div>
         )}
 
         {tab === 'hisse' && renderMarketPage('hisse')}
