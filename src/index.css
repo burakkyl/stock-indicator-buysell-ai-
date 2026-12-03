@@ -99,3 +99,34 @@ body { margin: 0; background: var(--bg); color: var(--text); font-family: system
   .rating-panel { flex-direction: column; text-align: center; }
   .rating-panel-info { display: grid; justify-items: center; }
 }
+
+/* ===== Yukarıda sembol arama ===== */
+.search-wrap { position: relative; margin-bottom: 14px; z-index: 40; }
+.search-box { display: flex; align-items: center; gap: 10px; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; transition: border-color .15s; }
+.search-box:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(56,189,248,.15); }
+.search-icon { font-size: 16px; }
+.search-box input { flex: 1; min-width: 0; background: transparent; border: none; outline: none; color: var(--text); font-size: 16px; font-family: inherit; }
+.search-box input::placeholder { color: #64748b; }
+.search-clear { background: none; border: none; color: var(--muted); font-size: 16px; cursor: pointer; padding: 4px; }
+.search-dropdown { position: absolute; top: calc(100% + 6px); left: 0; right: 0; background: var(--panel2); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; box-shadow: 0 14px 36px rgba(0,0,0,.5); max-height: 340px; overflow-y: auto; }
+.search-item { display: flex; width: 100%; box-sizing: border-box; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px; cursor: pointer; border: none; border-bottom: 1px solid var(--border); background: transparent; color: var(--text); text-align: left; font-size: 14px; font-family: inherit; }
+.search-item:last-child { border-bottom: none; }
+.search-item:hover, .search-item:active { background: var(--panel); }
+.search-empty { padding: 14px; color: var(--muted); font-size: 13px; }
+
+/* ===== 🔥 Anın Fırsatı bölümü ===== */
+.moment { background: linear-gradient(140deg, rgba(34,197,94,.13), rgba(56,189,248,.11)); border: 1px solid rgba(74,222,128,.4); border-radius: 18px; padding: 12px; margin-bottom: 20px; }
+.moment-card { display: flex; gap: 14px; align-items: center; width: 100%; text-align: left; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 14px; color: var(--text); cursor: pointer; }
+.moment-card:active { transform: scale(.99); }
+.moment-card .rating-gauge { width: 116px; }
+.moment-card .rating-gauge-value strong { font-size: 24px; }
+.moment-info { flex: 1; min-width: 0; display: grid; gap: 6px; }
+.btn-mini { display: inline-block; justify-self: start; margin-top: 2px; background: var(--accent); color: #04121f; font-size: 12px; font-weight: 800; border-radius: 999px; padding: 6px 12px; }
+.moment-list { display: grid; gap: 6px; margin-top: 12px; }
+.moment-list-title { padding: 0 2px 2px; }
+.moment-row { display: flex; width: 100%; box-sizing: border-box; align-items: center; justify-content: space-between; gap: 10px; background: rgba(15,23,42,.6); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; color: var(--text); cursor: pointer; text-align: left; font-family: inherit; }
+.moment-row:hover, .moment-row:active { border-color: var(--accent); }
+.moment-row-sym { display: grid; gap: 1px; min-width: 0; }
+.moment-row-sym .muted { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 180px; }
+.moment-row-right { display: grid; gap: 4px; justify-items: end; text-align: right; }
+@media (max-width: 420px) { .moment-card { flex-direction: column; text-align: center; } .btn-mini { justify-self: center; } .moment-row-sym .muted { max-width: 130px; } }

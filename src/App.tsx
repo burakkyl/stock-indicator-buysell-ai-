@@ -39,6 +39,8 @@ export default function App() {
   const [show, setShow] = useState<OverlayVisibility>({ ema: true, bb: true, vwap: false, ichimoku: false, sar: false });
   const [assetFilter, setAssetFilter] = useState<'tümü' | 'kripto' | 'forex' | 'hisse' | 'emtia'>('tümü');
   const [signalFilter, setSignalFilter] = useState<'tümü' | 'AL' | 'SAT'>('tümü');
+  const [search, setSearch] = useState('');
+  const [marketCat, setMarketCat] = useState<'kripto' | 'forex' | 'hisse' | 'emtia'>('kripto');
   // Herhangi bir birime dokununca açılan tam ekran detay sayfası
   const [detailOpen, setDetailOpen] = useState(false);
 
@@ -105,6 +107,30 @@ export default function App() {
     return [...rows].sort((a, b) => Math.abs(b.signal.score) - Math.abs(a.signal.score));
   }, [scan, assetFilter, signalFilter]);
 
+  // Anın Fırsatı: tüm sembolleri 5 üzerinden puana göre sırala
+  const ranked = useMemo(
+    () => scan
+      .map((r) => ({ ...r, rating: computeRating(r.signal) }))
+      .sort((a, b) => b.rating.value - a.rating.value || b.signal.confidence - a.signal.confidence),
+    [scan]
+  );
+  // 5 üzerinden 4.0 ve üzeri = "Güçlü Alış" bandı (5/5'ler en üstte gösterilir)
+  const strongBuys = useMemo(() => ranked.filter((r) => r.rating.value >= 4).slice(0, 6), [ranked]);
+  const spotlight = useMemo(
+    () => ranked.find((r) => r.signal.action !== 'BEKLE' && r.rating.value >= 4)
+      ?? ranked.find((r) => r.signal.action !== 'BEKLE')
+      ?? ranked[0] ?? null,
+    [ranked]
+  );
+  // Yukarıdaki sembol arama çubuğu
+  const searchResults = useMemo(() => {
+    const q = search.trim().toLocaleLowerCase('tr');
+    if (!q) return [];
+    return SYMBOLS.filter((s) =>
+      s.symbol.toLocaleLowerCase('tr').includes(q) || s.name.toLocaleLowerCase('tr').includes(q)
+    ).slice(0, 8);
+  }, [search]);
+
   // Herhangi bir birime dokununca tam ekran detay sayfasını aç
   const openSymbol = (s: string) => { setSymbol(s); setDetailOpen(true); };
   const toggleWatch = (s: string) => setWatch((w) => (w.includes(s) ? w.filter((x) => x !== s) : [...w, s]));
@@ -130,6 +156,33 @@ export default function App() {
       </header>
 
       <main className="content">
+        {/* 🔍 Yukarıda sembol arama */}
+        <div className="search-wrap">
+          <div className="search-box">
+            <span className="search-icon">🔍</span>
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Sembol veya isim ara… (ör. THYAO, BTC, Apple, altın)"
+              aria-label="Sembol ara"
+              autoComplete="off"
+            />
+            {search && <button className="search-clear" onClick={() => setSearch('')} aria-label="Temizle">✕</button>}
+          </div>
+          {search.trim() && (
+            <div className="search-dropdown" role="listbox">
+              {searchResults.map((s) => (
+                <button key={s.symbol} className="search-item" onClick={() => { openSymbol(s.symbol); setSearch(''); }}>
+                  <span><strong>{s.symbol}</strong><span className="muted" style={{ marginLeft: 8 }}>{s.name}</span></span>
+                  <span className="muted small">{s.asset} →</span>
+                </button>
+              ))}
+              {searchResults.length === 0 && <div className="search-empty">“{search.trim()}” için sonuç bulunamadı.</div>}
+            </div>
+          )}
+        </div>
+
         {tab === 'home' && (
           <>
             <section className="hero">
@@ -141,6 +194,50 @@ export default function App() {
                 ))}
               </div>
             </section>
+
+            {/* 🔥 ANIN FIRSATI — en yüksek puanı alanlar; 5/5'ler burada */}
+            <h2 className="section-title">🔥 Anın Fırsatı <small>(5 üzerinden en yüksek puan)</small></h2>
+            {scanning && !spotlight && <p className="muted">Piyasalar taranıyor…</p>}
+            {spotlight && (
+              <div className="moment">
+                <button className="moment-card" onClick={() => openSymbol(spotlight.def.symbol)}>
+                  <RatingGauge rating={spotlight.rating.value} />
+                  <div className="moment-info">
+                    <div className="card-head">
+                      <div><strong>{spotlight.def.symbol}</strong><span className="muted">{spotlight.def.name} • {spotlight.def.asset}</span></div>
+                      <span className="pill" style={{ background: actionColor(spotlight.signal.action) + '22', color: actionColor(spotlight.signal.action) }}>{spotlight.signal.action}</span>
+                    </div>
+                    <div className="price-row" style={{ margin: 0 }}>
+                      <span className="price">{fmtPrice(spotlight.signal.price)} {spotlight.def.currency}</span>
+                      <span className={spotlight.changePct !== null && spotlight.changePct >= 0 ? 'up' : 'down'}>{spotlight.changePct !== null ? `%${fmt(spotlight.changePct)}` : ''}</span>
+                    </div>
+                    <div className="muted small">
+                      {spotlight.rating.value >= 4
+                        ? 'Güçlü Alış bölgesi — 5/5’e yakın lider aday.'
+                        : 'Şu an 4.0+ (Güçlü Alış) fırsat yok — en güçlü aday bu.'}
+                      {' '}Güven %{spotlight.signal.confidence} • Skor {spotlight.signal.score}
+                    </div>
+                    <span className="btn-mini">Grafiği & AI yorumunu gör →</span>
+                  </div>
+                </button>
+                {strongBuys.length > 0 && (
+                  <div className="moment-list">
+                    <div className="muted small moment-list-title">⭐ 5 üzerinden 4.0+ alanlar (5/5’ler en üstte)</div>
+                    {strongBuys.map((r) => (
+                      <button key={r.def.symbol} className="moment-row" onClick={() => openSymbol(r.def.symbol)}>
+                        <span className="moment-row-sym"><strong>{r.def.symbol}</strong><span className="muted">{r.def.name}</span></span>
+                        <span className="moment-row-right">
+                          <strong>{fmtPrice(r.signal.price)} {r.def.currency}</strong>
+                          <span className="pill sm" style={{ background: r.rating.band.color + '22', color: r.rating.band.color }}>
+                            {r.rating.value.toLocaleString('tr-TR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}/5 {r.rating.band.label}
+                          </span>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
 
             <h2 className="section-title">🔥 Günün Fırsatları <small>({tf} vade)</small></h2>
             {opportunities.length === 0 && <p className="muted">Şu an güçlü sinyal yok — piyasalar yatay. Sinyaller sekmesinden tüm skorları inceleyin.</p>}
@@ -174,17 +271,23 @@ export default function App() {
               ))}
             </div>
 
-            <h2 className="section-title">🌍 Piyasalar</h2>
+            <h2 className="section-title">🌍 Piyasalar <small>(önce kategoriyi seçin)</small></h2>
+            <div className="tf-row" role="tablist" aria-label="Piyasa kategorileri">
+              {([['kripto', '₿ Kripto'], ['forex', '💱 Forex'], ['hisse', '📈 Hisseler'], ['emtia', '🛢️ Emtia']] as const).map(([id, label]) => (
+                <button key={id} role="tab" aria-selected={marketCat === id} className={marketCat === id ? 'chip active' : 'chip'} onClick={() => setMarketCat(id)}>{label}</button>
+              ))}
+            </div>
             <div className="list">
-              {scan.slice(0, 10).map((r) => (
+              {scan.filter((r) => r.def.asset === marketCat).map((r) => (
                 <button key={r.def.symbol} className="row" onClick={() => openSymbol(r.def.symbol)}>
-                  <div><strong>{r.def.symbol}</strong><span className="muted">{r.def.name} • {r.def.asset}</span></div>
+                  <div><strong>{r.def.symbol}</strong><span className="muted">{r.def.name}</span></div>
                   <div className="row-right">
-                    <strong>{fmtPrice(r.signal.price)}</strong>
+                    <strong>{fmtPrice(r.signal.price)} {r.def.currency}</strong>
                     <span className={r.changePct !== null && r.changePct >= 0 ? 'up' : 'down'}>{r.changePct !== null ? `%${fmt(r.changePct)}` : ''}</span>
                   </div>
                 </button>
               ))}
+              {scan.filter((r) => r.def.asset === marketCat).length === 0 && <p className="muted">Taranıyor…</p>}
             </div>
           </>
         )}
