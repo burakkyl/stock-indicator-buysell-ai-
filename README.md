@@ -13,6 +13,9 @@ Forex, hisse senetleri ve kriptoda **20+ teknik indikatör** ile gerçekçi al/s
   Güven skoru = oy birliği + ADX trend gücü + volatilite filtresi. Stop-loss / take-profit **ATR tabanlı**.
 - **AI Değerlendirme:** 0-100 skor, trend/momentum/volatilite/seviye analizi, artı-eksi listesi, Türkçe özet
 - **Ana Sayfa:** Günün Fırsatları (tüm piyasalar taranır), En Ucuz Hisseler, Piyasalar
+- **Detay sayfası:** Herhangi bir birime dokununca açılan tam ekran inceleme ekranı — mum grafiği + katmanlar,
+  **5 üzerinden puan göstergesi** (0 = Güçlü Satış … 2.5 = Nötr … 5 = Güçlü Alış, ibreli SVG kadran),
+  20+ indikatör paneli, indikatör başına AL/SAT/BEKLE oyları ve AI yorumu
 - **Grafik:** Mum grafiği + EMA, Bollinger, VWAP, Ichimoku, SAR katmanları
 - **İzleme listesi:** Favoriler cihazda saklanır
 

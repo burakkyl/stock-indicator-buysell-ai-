@@ -4,7 +4,9 @@ import { SYMBOLS, TIMEFRAMES, generateCandles, loadCandles, fmtPrice } from './l
 import { computeIndicators } from './lib/indicators';
 import { generateSignal } from './lib/signals';
 import { generateAIReport } from './lib/ai';
-import CandleChart from './components/CandleChart';
+import { computeRating } from './lib/rating';
+import SymbolDetail, { type OverlayVisibility } from './components/SymbolDetail';
+import RatingGauge from './components/RatingGauge';
 
 type Tab = 'home' | 'chart' | 'signals' | 'ai' | 'watch';
 
@@ -34,13 +36,23 @@ export default function App() {
   const [scan, setScan] = useState<ScanRow[]>([]);
   const [scanning, setScanning] = useState(false);
   const [watch, setWatch] = useState<string[]>(loadWatch);
-  const [show, setShow] = useState({ ema: true, bb: true, vwap: false, ichimoku: false, sar: false });
+  const [show, setShow] = useState<OverlayVisibility>({ ema: true, bb: true, vwap: false, ichimoku: false, sar: false });
   const [assetFilter, setAssetFilter] = useState<'tümü' | 'kripto' | 'forex' | 'hisse' | 'emtia'>('tümü');
   const [signalFilter, setSignalFilter] = useState<'tümü' | 'AL' | 'SAT'>('tümü');
+  // Herhangi bir birime dokununca açılan tam ekran detay sayfası
+  const [detailOpen, setDetailOpen] = useState(false);
 
   const def = SYMBOLS.find((s) => s.symbol === symbol) || SYMBOLS[0];
 
   useEffect(() => { localStorage.setItem(LS_KEY, JSON.stringify(watch)); }, [watch]);
+
+  // Escape ile detay sayfasını kapat
+  useEffect(() => {
+    if (!detailOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setDetailOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [detailOpen]);
 
   // Seçili sembol + vade yükle
   useEffect(() => {
@@ -75,6 +87,7 @@ export default function App() {
   const signal = useMemo(() => (candles.length >= 60 ? generateSignal(candles) : null), [candles]);
   const ind = useMemo(() => (candles.length >= 60 ? computeIndicators(candles) : null), [candles]);
   const ai = useMemo(() => (candles.length >= 60 ? generateAIReport(candles, def) : null), [candles, def]);
+  const rating = useMemo(() => (signal ? computeRating(signal) : null), [signal]);
 
   const opportunities = useMemo(
     () => [...scan].filter((r) => r.signal.action !== 'BEKLE').sort((a, b) => b.signal.confidence - a.signal.confidence).slice(0, 6),
@@ -92,9 +105,17 @@ export default function App() {
     return [...rows].sort((a, b) => Math.abs(b.signal.score) - Math.abs(a.signal.score));
   }, [scan, assetFilter, signalFilter]);
 
-  const openSymbol = (s: string, goTab: Tab = 'chart') => { setSymbol(s); setTab(goTab); };
-
+  // Herhangi bir birime dokununca tam ekran detay sayfasını aç
+  const openSymbol = (s: string) => { setSymbol(s); setDetailOpen(true); };
   const toggleWatch = (s: string) => setWatch((w) => (w.includes(s) ? w.filter((x) => x !== s) : [...w, s]));
+  const toggleShow = (k: keyof OverlayVisibility) => setShow((s) => ({ ...s, [k]: !s[k] }));
+  const openAIReport = () => { setDetailOpen(false); setTab('ai'); };
+
+  const detailProps = {
+    symbol, onSymbolChange: setSymbol, tf, onTfChange: setTf,
+    candles, source, loading, def, signal, ind, ai,
+    show, onToggleShow: toggleShow, watch, onToggleWatch: toggleWatch, onOpenAIReport: openAIReport,
+  };
 
   const fmt = (n: number | null, d = 2) => (n === null || n === undefined ? '—' : n.toLocaleString('tr-TR', { minimumFractionDigits: d, maximumFractionDigits: d }));
 
@@ -168,87 +189,7 @@ export default function App() {
           </>
         )}
 
-        {tab === 'chart' && (
-          <>
-            <div className="picker">
-              <select value={symbol} onChange={(e) => setSymbol(e.target.value)}>
-                {SYMBOLS.map((s) => <option key={s.symbol} value={s.symbol}>{s.symbol} — {s.name}</option>)}
-              </select>
-              <button className="icon-btn" onClick={() => toggleWatch(symbol)} title="İzleme listesi">{watch.includes(symbol) ? '★' : '☆'}</button>
-            </div>
-            <div className="tf-row">
-              {TIMEFRAMES.map((t) => (
-                <button key={t.id} className={tf === t.id ? 'chip active' : 'chip'} onClick={() => setTf(t.id)}>{t.label}</button>
-              ))}
-            </div>
-            <div className="overlay-row">
-              {(['ema', 'bb', 'vwap', 'ichimoku', 'sar'] as const).map((k) => (
-                <label key={k} className="check"><input type="checkbox" checked={show[k]} onChange={() => setShow((s) => ({ ...s, [k]: !s[k] }))} />{k === 'ema' ? 'EMA' : k === 'bb' ? 'Bollinger' : k === 'vwap' ? 'VWAP' : k === 'ichimoku' ? 'Ichimoku' : 'SAR'}</label>
-              ))}
-            </div>
-
-            {loading || !signal || !ind ? <p className="muted">Grafik yükleniyor…</p> : (
-              <>
-                <div className="signal-banner" style={{ borderColor: actionColor(signal.action) }}>
-                  <div>
-                    <span className="muted small">{def.symbol} • {def.name} • {source === 'canlı' ? 'Canlı veri' : 'Simüle veri'}</span>
-                    <div className="signal-action" style={{ color: actionColor(signal.action) }}>{signal.action}</div>
-                    <div className="muted small">{signal.summary}</div>
-                  </div>
-                  <div className="signal-nums">
-                    <div><span className="muted small">Fiyat</span><strong>{fmtPrice(signal.price)}</strong></div>
-                    <div><span className="muted small">Güven</span><strong>%{signal.confidence}</strong></div>
-                    <div><span className="muted small">Skor</span><strong>{signal.score}</strong></div>
-                    <div><span className="muted small">Trend</span><strong>{signal.trend}</strong></div>
-                  </div>
-                </div>
-
-                <div className="sltp">
-                  <div><span className="muted small">Stop-Loss (ATR)</span><strong className="down">{fmtPrice(signal.stopLoss)}</strong></div>
-                  <div><span className="muted small">Take-Profit (ATR)</span><strong className="up">{fmtPrice(signal.takeProfit)}</strong></div>
-                  <div><span className="muted small">Risk/Ödül</span><strong>1:{signal.riskReward}</strong></div>
-                  <div><span className="muted small">Oylar</span><strong>{signal.bullVotes} AL / {signal.bearVotes} SAT</strong></div>
-                </div>
-
-                <CandleChart candles={candles} show={show} />
-
-                <h2 className="section-title">🧮 İndikatör Paneli <small>(20+ indikatör)</small></h2>
-                <div className="ind-grid">
-                  {[
-                    ['EMA20', fmt(ind.ema20)], ['EMA50', fmt(ind.ema50)], ['EMA200', fmt(ind.ema200)],
-                    ['SMA20', fmt(ind.sma20)], ['SMA50', fmt(ind.sma50)],
-                    ['RSI(14)', fmt(ind.rsi, 1)], ['MACD', fmt(ind.macd, 4)], ['MACD Sinyal', fmt(ind.macdSignal, 4)],
-                    ['Bollinger Üst', fmt(ind.bollingerUpper)], ['Bollinger Alt', fmt(ind.bollingerLower)],
-                    ['Stochastic K', fmt(ind.stochasticK, 1)], ['Stochastic D', fmt(ind.stochasticD, 1)],
-                    ['ATR', fmt(ind.atr)], ['VWAP', fmt(ind.vwap)],
-                    ['Ichimoku Tenkan', fmt(ind.ichimokuTenkan)], ['Ichimoku Kijun', fmt(ind.ichimokuKijun)],
-                    ['Parabolic SAR', fmt(ind.sar)], ['OBV Eğilim %', fmt(ind.obvTrend)],
-                    ['CCI(20)', fmt(ind.cci, 1)], ['Williams %R', fmt(ind.williamsR, 1)],
-                    ['ROC %', fmt(ind.roc)], ['Momentum', fmt(ind.momentum, 4)],
-                    ['ADX', fmt(ind.adx, 1)], ['MFI', fmt(ind.mfi, 1)],
-                    ['Donchian Üst', fmt(ind.donchianUpper)], ['Donchian Alt', fmt(ind.donchianLower)],
-                    ['Keltner Üst', fmt(ind.keltnerUpper)], ['Keltner Alt', fmt(ind.keltnerLower)],
-                    ['Hacim Oranı', fmt(ind.volumeRatio) + 'x'], ['Destek', fmt(ind.support)], ['Direnç', fmt(ind.resistance)],
-                  ].map(([k, val]) => (
-                    <div key={k} className="ind-cell"><span className="muted small">{k}</span><strong>{val}</strong></div>
-                  ))}
-                </div>
-
-                <h2 className="section-title">🗳️ İndikatör Oyları</h2>
-                <div className="list">
-                  {signal.votes.map((x) => (
-                    <div key={x.name} className="row static">
-                      <div><strong>{x.name}</strong><span className="muted">{x.detail}</span></div>
-                      <span className="pill sm" style={{ color: x.vote > 0 ? '#22c55e' : x.vote < 0 ? '#ef4444' : '#94a3b8' }}>
-                        {x.vote > 0 ? '▲ AL' : x.vote < 0 ? '▼ SAT' : '— NÖTR'} (ağırlık {x.weight})
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </>
-            )}
-          </>
-        )}
+        {tab === 'chart' && <SymbolDetail {...detailProps} />}
 
         {tab === 'signals' && (
           <>
@@ -296,7 +237,7 @@ export default function App() {
                 <button key={t.id} className={tf === t.id ? 'chip active' : 'chip'} onClick={() => setTf(t.id)}>{t.label}</button>
               ))}
             </div>
-            {!ai || !signal ? <p className="muted">AI raporu hazırlanıyor…</p> : (
+            {!ai || !signal || !rating ? <p className="muted">AI raporu hazırlanıyor…</p> : (
               <div className="ai-report">
                 <div className="ai-score">
                   <div className="score-ring" style={{ '--p': ai.score } as any}><strong>{ai.score}</strong><span>/100</span></div>
@@ -306,6 +247,18 @@ export default function App() {
                     <span className="pill">Risk: {ai.riskLevel}</span>
                   </div>
                 </div>
+
+                {/* ⭐ 5 üzerinden puan */}
+                <div className="rating-panel">
+                  <RatingGauge rating={rating.value} />
+                  <div className="rating-panel-info">
+                    <h3>⭐ 5 Üzerinden Puan</h3>
+                    <p className="rating-panel-text" style={{ color: rating.band.color }}>{rating.text}</p>
+                    <p className="muted small">{rating.band.description}</p>
+                    <p className="muted small">0 = Güçlü Satış • 2.5 = Nötr • 5 = Güçlü Alış</p>
+                  </div>
+                </div>
+
                 <p className="ai-summary">{ai.summary}</p>
                 <div className="ai-block"><h3>📊 Trend</h3><p>{ai.trendText}</p></div>
                 <div className="ai-block"><h3>⚡ Momentum</h3><p>{ai.momentumText}</p></div>
@@ -350,6 +303,22 @@ export default function App() {
           simüle veri kullanılır. Kendi risk yönetiminizi yapın.
         </p>
       </main>
+
+      {/* Herhangi bir birime dokununca açılan tam ekran detay sayfası */}
+      {detailOpen && (
+        <div className="detail-overlay" role="dialog" aria-modal="true" aria-label={`${def.symbol} detay sayfası`}>
+          <div className="detail-overlay-bar">
+            <button className="back-btn" onClick={() => setDetailOpen(false)}>← Geri</button>
+            <strong>{def.symbol} • {def.name}</strong>
+            <button className="icon-btn" onClick={() => toggleWatch(symbol)} title="İzleme listesi">
+              {watch.includes(symbol) ? '★' : '☆'}
+            </button>
+          </div>
+          <div className="detail-overlay-body">
+            <SymbolDetail {...detailProps} />
+          </div>
+        </div>
+      )}
 
       <nav className="bottom-nav">
         {([['home', '🏠', 'Ana Sayfa'], ['chart', '📊', 'Grafik'], ['signals', '📡', 'Sinyaller'], ['ai', '🤖', 'AI Analiz'], ['watch', '⭐', 'İzleme']] as [Tab, string, string][]).map(([id, icon, label]) => (
