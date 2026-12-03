@@ -14,16 +14,16 @@ export default function CandleChart({ candles, show }: Props) {
   useEffect(() => {
     if (!ref.current || !candles.length) return;
     const chart = createChart(ref.current, {
-      layout: { background: { type: ColorType.Solid, color: '#0f172a' }, textColor: '#94a3b8', fontSize: 11 },
-      grid: { vertLines: { color: '#1e293b' }, horzLines: { color: '#1e293b' } },
-      rightPriceScale: { borderColor: '#334155' },
-      timeScale: { borderColor: '#334155', timeVisible: true },
+      layout: { background: { type: ColorType.Solid, color: '#ffffff' }, textColor: '#5f6f87', fontSize: 11 },
+      grid: { vertLines: { color: '#e8ecf3' }, horzLines: { color: '#e8ecf3' } },
+      rightPriceScale: { borderColor: '#d4dce7' },
+      timeScale: { borderColor: '#d4dce7', timeVisible: true },
       width: ref.current.clientWidth,
       height: 340,
     });
     const main = chart.addCandlestickSeries({
-      upColor: '#22c55e', downColor: '#ef4444', borderVisible: false,
-      wickUpColor: '#22c55e', wickDownColor: '#ef4444',
+      upColor: '#0f9d63', downColor: '#d6455e', borderVisible: false,
+      wickUpColor: '#0f9d63', wickDownColor: '#d6455e',
     });
     main.setData(candles.map((c) => ({ time: c.time as UTCTimestamp, open: c.open, high: c.high, low: c.low, close: c.close })));
 
@@ -33,11 +33,11 @@ export default function CandleChart({ candles, show }: Props) {
       const s = chart.addLineSeries({ color, lineWidth: width as any, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
       s.setData(data as any);
     };
-    if (show.ema) { line(ov.ema20, '#38bdf8'); line(ov.ema50, '#f59e0b'); }
-    if (show.bb) { line(ov.bbUpper, '#a78bfa'); line(ov.bbLower, '#a78bfa'); line(ov.bbMid, '#64748b'); }
-    if (show.vwap) line(ov.vwap, '#facc15', 2);
-    if (show.ichimoku) { line(ov.tenkan, '#f472b6'); line(ov.kijun, '#60a5fa'); line(ov.senkouA, '#34d399'); line(ov.senkouB, '#34d399'); }
-    if (show.sar) line(ov.sar, '#e2e8f0');
+    if (show.ema) { line(ov.ema20, '#0284c7'); line(ov.ema50, '#d97706'); }
+    if (show.bb) { line(ov.bbUpper, '#7c3aed'); line(ov.bbLower, '#7c3aed'); line(ov.bbMid, '#64748b'); }
+    if (show.vwap) line(ov.vwap, '#ca8a04', 2);
+    if (show.ichimoku) { line(ov.tenkan, '#db2777'); line(ov.kijun, '#2563eb'); line(ov.senkouA, '#059669'); line(ov.senkouB, '#059669'); }
+    if (show.sar) line(ov.sar, '#0f172a');
 
     chart.timeScale().fitContent();
     const onResize = () => { if (ref.current) chart.applyOptions({ width: ref.current.clientWidth }); };

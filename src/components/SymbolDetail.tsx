@@ -17,15 +17,67 @@ import RatingGauge from './RatingGauge';
  */
 
 function actionColor(a: string) {
-  if (a.includes('GÜÇLÜ AL')) return '#34d399';
-  if (a === 'AL') return '#6ee7b7';
-  if (a.includes('GÜÇLÜ SAT')) return '#fb7185';
-  if (a === 'SAT') return '#fda4af';
-  return '#8b98af';
+  if (a.includes('GÜÇLÜ AL')) return '#0f7a4d';
+  if (a === 'AL') return '#128a5c';
+  if (a.includes('GÜÇLÜ SAT')) return '#b4233a';
+  if (a === 'SAT') return '#c94a5e';
+  return '#64748b';
 }
 
 const fmt = (n: number | null, d = 2) =>
   n === null || n === undefined ? '—' : n.toLocaleString('tr-TR', { minimumFractionDigits: d, maximumFractionDigits: d });
+
+/* ===== İndikatör kataloğu — adı + değeri + tek cümlelik açıklaması ===== */
+type IndicatorGroup = 'Trend' | 'Momentum' | 'Volatilite & Seviyeler' | 'Hacim';
+interface IndicatorDef { key: string; label: string; group: IndicatorGroup; desc: string; get: (i: IndicatorSnapshot) => string }
+
+const INDICATOR_DEFS: IndicatorDef[] = [
+  { key: 'ema20', label: 'EMA20', group: 'Trend', desc: 'Son 20 mumun üstel ortalaması — kısa vadeli yön. Fiyat üstündeyse alıcılar güçlü.', get: (i) => fmt(i.ema20) },
+  { key: 'ema50', label: 'EMA50', group: 'Trend', desc: '50 mumun üstel ortalaması — orta vadeli yön. EMA20 üstündeyse trend olgunlaşır.', get: (i) => fmt(i.ema50) },
+  { key: 'ema200', label: 'EMA200', group: 'Trend', desc: '200 mumun ortalaması — uzun vadeli barometre. Üzeri boğa, altı ayı piyasası.', get: (i) => fmt(i.ema200) },
+  { key: 'sma20', label: 'SMA20', group: 'Trend', desc: '20 mumun basit ortalaması — piyasanın "denge fiyatı".', get: (i) => fmt(i.sma20) },
+  { key: 'sma50', label: 'SMA50', group: 'Trend', desc: '50 mumun basit ortalaması — orta vade dengesi.', get: (i) => fmt(i.sma50) },
+  { key: 'ichimokuT', label: 'Ichimoku T', group: 'Trend', desc: 'Tenkan (dönüşüm çizgisi) — kısa vadeli momentum hızı.', get: (i) => fmt(i.ichimokuTenkan) },
+  { key: 'ichimokuK', label: 'Ichimoku K', group: 'Trend', desc: 'Kijun (baz çizgisi) — trend üstündeki dinamik destek/direnç.', get: (i) => fmt(i.ichimokuKijun) },
+  { key: 'sar', label: 'SAR', group: 'Trend', desc: 'Parabolic SAR — trend dönüş işareti; nokta fiyatın altındaysa yükseliş konumu.', get: (i) => fmt(i.sar) },
+  { key: 'adx', label: 'ADX', group: 'Trend', desc: 'Trend gücü 0–100 (yön değil!). 25 üzeri güçlü, 20 altı yatay piyasa.', get: (i) => fmt(i.adx, 1) },
+  { key: 'rsi', label: 'RSI(14)', group: 'Momentum', desc: '0–100 al/sat baskısı. 70 üzeri aşırı alım (kâr satışı), 30 altı aşırı satım (tepki).', get: (i) => fmt(i.rsi, 1) },
+  { key: 'macd', label: 'MACD', group: 'Momentum', desc: 'MACD çizgisi — momentumun yönü ve hızı.', get: (i) => fmt(i.macd, 4) },
+  { key: 'macdSignal', label: 'MACD Sinyal', group: 'Momentum', desc: 'MACD’nin 9 mumluk ortalaması — kesişimler alım/satım üretir.', get: (i) => fmt(i.macdSignal, 4) },
+  { key: 'stochK', label: 'Stochastic K', group: 'Momentum', desc: '0–100 stokastik — kısa vadeli aşırılıklar; K’nın D’yi yukarı kesmesi al sinyali.', get: (i) => fmt(i.stochasticK, 1) },
+  { key: 'stochD', label: 'Stochastic D', group: 'Momentum', desc: 'K çizgisinin ortalaması — sinyal teyidi.', get: (i) => fmt(i.stochasticD, 1) },
+  { key: 'cci', label: 'CCI(20)', group: 'Momentum', desc: '±100 bandı — +100 üzeri güçlü alım, −100 altı güçlü satım bölgesi.', get: (i) => fmt(i.cci, 1) },
+  { key: 'williamsR', label: 'Williams %R', group: 'Momentum', desc: '0 ile −100 arası. −80 altı aşırı satım, −20 üzeri aşırı alım.', get: (i) => fmt(i.williamsR, 1) },
+  { key: 'roc', label: 'ROC %', group: 'Momentum', desc: 'Fiyatın 12 mum öncesine göre yüzde değişimi — hız göstergesi.', get: (i) => fmt(i.roc) },
+  { key: 'momentum', label: 'Momentum', group: 'Momentum', desc: 'Fiyat − 10 mum önceki fiyat — yönün mutlak gücü.', get: (i) => fmt(i.momentum, 4) },
+  { key: 'mfi', label: 'MFI', group: 'Momentum', desc: 'Hacim ağırlıklı RSI — paranın nereye aktığı. 20 altı aşırı satım, 80 üzeri aşırı alım.', get: (i) => fmt(i.mfi, 1) },
+  { key: 'bollingerUpper', label: 'Bollinger Üst', group: 'Volatilite & Seviyeler', desc: 'Oynaklık bandının üstü — fiyat değerse zenginleşme/düzeltme riski.', get: (i) => fmt(i.bollingerUpper) },
+  { key: 'bollingerLower', label: 'Bollinger Alt', group: 'Volatilite & Seviyeler', desc: 'Oynaklık bandının altı — fiyat değerse tepki alımı ihtimali.', get: (i) => fmt(i.bollingerLower) },
+  { key: 'atr', label: 'ATR', group: 'Volatilite & Seviyeler', desc: 'Ortalama gerçek mum büyüklüğü — stop-loss ve hedef mesafesi buradan hesaplanır.', get: (i) => fmt(i.atr) },
+  { key: 'keltnerUpper', label: 'Keltner Ü', group: 'Volatilite & Seviyeler', desc: 'ATR tabanlı kanal üstü — trend kırılımı teyidi (Bollinger ile birlikte güçlenir).', get: (i) => fmt(i.keltnerUpper) },
+  { key: 'keltnerLower', label: 'Keltner A', group: 'Volatilite & Seviyeler', desc: 'ATR tabanlı kanal altı — trend dönüş uyarısı.', get: (i) => fmt(i.keltnerLower) },
+  { key: 'donchianUpper', label: 'Donchian Ü', group: 'Volatilite & Seviyeler', desc: 'Son 20 mumun en yüksek fiyatı — yukarı kırılım referansı.', get: (i) => fmt(i.donchianUpper) },
+  { key: 'donchianLower', label: 'Donchian A', group: 'Volatilite & Seviyeler', desc: 'Son 20 mumun en düşük fiyatı — aşağı kırılım uyarısı.', get: (i) => fmt(i.donchianLower) },
+  { key: 'support', label: 'Destek', group: 'Volatilite & Seviyeler', desc: 'Alıcıların savunduğu seviye — kırılırsa satış hızlanır, ilk durak bir alt destektir.', get: (i) => fmt(i.support) },
+  { key: 'resistance', label: 'Direnç', group: 'Volatilite & Seviyeler', desc: 'Satıcıların savunduğu seviye — hacimli kırılımda yukarı açılım beklenir.', get: (i) => fmt(i.resistance) },
+  { key: 'vwap', label: 'VWAP', group: 'Hacim', desc: 'Hacim ağırlıklı ortalama fiyat — gün içi denge; kurumlar referans alır.', get: (i) => fmt(i.vwap) },
+  { key: 'obvTrend', label: 'OBV Eğilim %', group: 'Hacim', desc: 'Hacim dengesinin yönü — fiyatla çelişiyorsa dikkat (yön değişimi habercisi).', get: (i) => fmt(i.obvTrend) + '%' },
+  { key: 'volumeRatio', label: 'Hacim Oranı', group: 'Hacim', desc: 'Son mumun hacmi ÷ ortalama hacim. 1.5x üzeri = yüksek ilgi.', get: (i) => fmt(i.volumeRatio) + 'x' },
+];
+
+const INDICATOR_GROUPS: IndicatorGroup[] = ['Trend', 'Momentum', 'Volatilite & Seviyeler', 'Hacim'];
+const DEFAULT_HIDDEN = ['ema200', 'sma50', 'ichimokuT', 'ichimokuK', 'sar', 'cci', 'williamsR', 'roc', 'momentum', 'mfi', 'keltnerUpper', 'keltnerLower', 'donchianUpper', 'donchianLower', 'obvTrend'];
+const LS_HIDDEN_KEY = 'stockai-hidden-indicators';
+
+function loadHidden(): Set<string> {
+  try {
+    const raw = localStorage.getItem(LS_HIDDEN_KEY);
+    if (raw === null) return new Set(DEFAULT_HIDDEN);
+    return new Set(JSON.parse(raw) as string[]);
+  } catch {
+    return new Set(DEFAULT_HIDDEN);
+  }
+}
 
 export interface OverlayVisibility {
   ema: boolean;
@@ -59,10 +111,13 @@ export default function SymbolDetail({
   signal, ind, ai, show, onToggleShow, watch, onToggleWatch, onOpenAIReport,
 }: Props) {
   const rating = signal ? computeRating(signal) : null;
-  const [showAllIndicators, setShowAllIndicators] = useState(false);
+  const [showAllIndicators, setShowAllIndicators] = useState(true);
   const [showAllVotes, setShowAllVotes] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [hidden, setHidden] = useState<Set<string>>(() => loadHidden());
   const [now, setNow] = useState(() => new Date());
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 30000); return () => clearInterval(t); }, []);
+  useEffect(() => { try { localStorage.setItem(LS_HIDDEN_KEY, JSON.stringify([...hidden])); } catch { /* ignore */ } }, [hidden]);
   const mStatus = useMemo(() => marketStatus(def, now), [def, now]);
 
   // 6 vade için AL/SAT hakemleri: önce önbellekten anında, kriptolarda canlıyla güncellenir
@@ -86,23 +141,15 @@ export default function SymbolDetail({
 
   const verdictMap = useMemo(() => new Map(verdicts.map((v) => [v.tf, v])), [verdicts]);
 
-  const indexCells: [string, string][] = ind ? [
-    ['EMA20', fmt(ind.ema20)], ['EMA50', fmt(ind.ema50)], ['EMA200', fmt(ind.ema200)],
-    ['SMA20', fmt(ind.sma20)], ['SMA50', fmt(ind.sma50)],
-    ['RSI(14)', fmt(ind.rsi, 1)], ['MACD', fmt(ind.macd, 4)], ['MACD Sinyal', fmt(ind.macdSignal, 4)],
-    ['Bollinger Üst', fmt(ind.bollingerUpper)], ['Bollinger Alt', fmt(ind.bollingerLower)],
-    ['Stochastic K', fmt(ind.stochasticK, 1)], ['Stochastic D', fmt(ind.stochasticD, 1)],
-    ['ATR', fmt(ind.atr)], ['VWAP', fmt(ind.vwap)],
-    ['Ichimoku T', fmt(ind.ichimokuTenkan)], ['Ichimoku K', fmt(ind.ichimokuKijun)],
-    ['SAR', fmt(ind.sar)], ['OBV Eğilim %', fmt(ind.obvTrend)],
-    ['CCI(20)', fmt(ind.cci, 1)], ['Williams %R', fmt(ind.williamsR, 1)],
-    ['ROC %', fmt(ind.roc)], ['Momentum', fmt(ind.momentum, 4)],
-    ['ADX', fmt(ind.adx, 1)], ['MFI', fmt(ind.mfi, 1)],
-    ['Donchian Ü', fmt(ind.donchianUpper)], ['Donchian A', fmt(ind.donchianLower)],
-    ['Keltner Ü', fmt(ind.keltnerUpper)], ['Keltner A', fmt(ind.keltnerLower)],
-    ['Hacim Oranı', fmt(ind.volumeRatio) + 'x'], ['Destek', fmt(ind.support)], ['Direnç', fmt(ind.resistance)],
-  ] : [];
-  const visibleCells = showAllIndicators ? indexCells : indexCells.slice(0, 12);
+  const toggleIndicator = (key: string) => setHidden((prev) => {
+    const next = new Set(prev);
+    if (next.has(key)) next.delete(key); else next.add(key);
+    return next;
+  });
+  const showAllIndicatorsSet = () => setHidden(new Set());
+  const showCoreIndicators = () => setHidden(new Set(DEFAULT_HIDDEN));
+
+  const visibleDefs = INDICATOR_DEFS.filter((d) => !hidden.has(d.key));
   const visibleVotes = signal ? (showAllVotes ? signal.votes : signal.votes.slice(0, 8)) : [];
 
   const bullPct = signal && signal.votes.length ? Math.round((signal.bullVotes / signal.votes.length) * 100) : 0;
@@ -114,7 +161,7 @@ export default function SymbolDetail({
       {/* Piyasa kapalıysa net uyarı */}
       {!mStatus.open && (
         <div className="market-closed" role="status">
-          <span className="mc-icon" aria-hidden="true">🔒</span>
+          
           <div className="mc-body">
             <strong>Piyasa şu an kapalı{source === 'simüle' ? ' — gösterilen seri simüle' : ' — son kapanış verisi gösteriliyor'}</strong>
             <small>{mStatus.note}. Sinyaller taze işlem verisine değil, kapatış verisine dayanır — seans açılınca yenileyin.</small>
@@ -221,7 +268,7 @@ export default function SymbolDetail({
           {ai && (
             <div className="ai-inline">
               <div className="ai-inline-head">
-                <h2 className="section-title" style={{ margin: 0 }}>🤖 AI Yorumu</h2>
+                <h2 className="section-title" style={{ margin: 0 }}>AI Yorumu</h2>
                 <button className="chip" onClick={onOpenAIReport}>Detaylı rapor →</button>
               </div>
               <div className="ai-inline-body">
@@ -232,33 +279,72 @@ export default function SymbolDetail({
                     <span className="pill sm">Risk: {ai.riskLevel}</span>
                   </div>
                   <p className="muted small" style={{ margin: '6px 0 0', lineHeight: 1.5 }}>{ai.summary}</p>
-                  <p className="ai-suggested">💡 {ai.suggestedAction}</p>
+                  <p className="ai-suggested">Öneri: {ai.suggestedAction}</p>
+                  <details className="ai-plan-details">
+                    <summary>Alım bölgesi ve senaryolar (numaralı plan)</summary>
+                    <pre className="plan-text" style={{ marginTop: 8 }}>{ai.planText}</pre>
+                  </details>
                 </div>
               </div>
             </div>
           )}
 
-          {/* İndikatör paneli — daraltılabilir */}
-          <button className="collapse-toggle" onClick={() => setShowAllIndicators((v) => !v)} aria-expanded={showAllIndicators}>
-            <span className="section-title" style={{ margin: 0 }}>🧮 İndikatör Paneli <small>({indexCells.length} ölçü)</small></span>
-            <span className="chev">{showAllIndicators ? '▴ Daralt' : '▾ Tümü'}</span>
-          </button>
-          <div className="ind-grid">
-            {visibleCells.map(([k, val]) => (
-              <div key={k} className="ind-cell"><span className="muted small">{k}</span><strong>{val}</strong></div>
-            ))}
+          {/* İndikatör paneli — sade, gruplu, açıklamalı; yönetimi sizde */}
+          <div className="ind-head">
+            <button className="collapse-toggle" style={{ flex: 1, borderTop: '1px solid var(--border)' }} onClick={() => setShowAllIndicators((v) => !v)} aria-expanded={showAllIndicators}>
+              <span className="section-title" style={{ margin: 0 }}>İndikatör Paneli <small>({visibleDefs.length}/{INDICATOR_DEFS.length} gösteriliyor)</small></span>
+              <span className="chev">{showAllIndicators ? '▴ Daralt' : '▾ Göster'}</span>
+            </button>
+            <button className="icon-text-btn" aria-expanded={settingsOpen} aria-controls="ind-settings-panel" onClick={() => setSettingsOpen((v) => !v)} title="Hangi indikatörler görünsün?">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" /></svg>
+              Ayarlar
+            </button>
           </div>
+          {settingsOpen && (
+            <div className="ind-settings" id="ind-settings-panel" role="region" aria-label="İndikatör ayarları">
+              <h4>İndikatörleri Yönet — istemediğini kapat</h4>
+              <p className="muted small" style={{ margin: '2px 0 0' }}>Kapattıkların bu cihazda hatırlanır; kimseye görünmez.</p>
+              <div className="ind-settings-grid">
+                {INDICATOR_DEFS.map((d) => (
+                  <label key={d.key} className="ind-check">
+                    <input type="checkbox" checked={!hidden.has(d.key)} onChange={() => toggleIndicator(d.key)} />
+                    <span>{d.label}</span>
+                  </label>
+                ))}
+              </div>
+              <div className="ind-settings-actions">
+                <button className="mini-btn" onClick={showAllIndicatorsSet}>Tümünü göster</button>
+                <button className="mini-btn" onClick={showCoreIndicators}>Temel seti yükle</button>
+              </div>
+            </div>
+          )}
+          {showAllIndicators && INDICATOR_GROUPS.map((g) => {
+            const list = visibleDefs.filter((d) => d.group === g);
+            if (list.length === 0) return null;
+            return (
+              <div key={g} role="group" aria-label={g}>
+                <div className="ind-group-title">{g}</div>
+                {list.map((d) => (
+                  <div key={d.key} className="ind-row">
+                    <span className="ind-row-name">{d.label}</span>
+                    <span className="ind-row-val">{ind ? d.get(ind) : '—'}</span>
+                    <span className="ind-row-desc">{d.desc}</span>
+                  </div>
+                ))}
+              </div>
+            );
+          })}
 
           {/* İndikatör oyları — daraltılabilir */}
           <button className="collapse-toggle" onClick={() => setShowAllVotes((v) => !v)} aria-expanded={showAllVotes}>
-            <span className="section-title" style={{ margin: 0 }}>🗳️ Al / Sat Oyları</span>
+            <span className="section-title" style={{ margin: 0 }}>Al / Sat Oyları</span>
             <span className="chev">{showAllVotes ? '▴ Daralt' : `▾ Tümü (${signal.votes.length})`}</span>
           </button>
           <div className="list">
             {visibleVotes.map((x) => (
               <div key={x.name} className="row static vote-row">
                 <div><strong>{x.name}</strong><span className="muted">{x.detail}</span></div>
-                <span className="pill sm" style={{ color: x.vote > 0 ? '#34d399' : x.vote < 0 ? '#fb7185' : '#8b98af' }}>
+                <span className="pill sm" style={{ color: x.vote > 0 ? '#0f7a4d' : x.vote < 0 ? '#b4233a' : '#64748b' }}>
                   {x.vote > 0 ? '▲ AL' : x.vote < 0 ? '▼ SAT' : '— NÖTR'} (w {x.weight})
                 </span>
               </div>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Candle, SignalResult, SymbolDef, Timeframe, AssetClass } from './lib/types';
 import { SYMBOLS, TIMEFRAMES, loadCandles, fmtPrice } from './lib/data';
 import { computeIndicators } from './lib/indicators';
@@ -12,9 +12,10 @@ import SymbolDetail, { type OverlayVisibility } from './components/SymbolDetail'
 import RatingGauge from './components/RatingGauge';
 import NewsHub, { NewsCard } from './components/NewsHub';
 import Tour, { hasSeenTour } from './components/Tour';
+import CryptoPulse from './components/CryptoPulse';
 
-type Tab = 'home' | 'hisse' | 'kripto' | 'forex' | 'emtia' | 'signals' | 'ai' | 'news' | 'watch';
-type MarketTab = 'hisse' | 'kripto' | 'forex' | 'emtia';
+type Tab = 'home' | 'hisse' | 'kripto' | 'forex' | 'emtia' | 'endeks' | 'signals' | 'ai' | 'news' | 'watch';
+type MarketTab = 'hisse' | 'kripto' | 'forex' | 'emtia' | 'endeks';
 
 const LS_KEY = 'stockai-watchlist';
 
@@ -23,22 +24,36 @@ function loadWatch(): string[] {
 }
 
 function actionColor(a: string) {
-  if (a.includes('GÜÇLÜ AL')) return '#34d399';
-  if (a === 'AL') return '#6ee7b7';
-  if (a.includes('GÜÇLÜ SAT')) return '#fb7185';
-  if (a === 'SAT') return '#fda4af';
-  return '#8b98af';
+  if (a.includes('GÜÇLÜ AL')) return '#0f7a4d';
+  if (a === 'AL') return '#128a5c';
+  if (a.includes('GÜÇLÜ SAT')) return '#b4233a';
+  if (a === 'SAT') return '#c94a5e';
+  return '#64748b';
 }
 
 const MARKET_META: Record<MarketTab, { icon: string; title: string; desc: string; empty: string }> = {
-  hisse: { icon: '📈', title: 'Hisseler', desc: 'ABD ve BIST büyükleri — fiyat, değişim, 5/5 AI puanı ve sinyal tek satırda.', empty: 'Hisse verisi yükleniyor…' },
-  kripto: { icon: '₿', title: 'Kripto Paralar', desc: 'Bitcoin, Ethereum ve büyük coinler — Binance canlı verisiyle (mümkünse).', empty: 'Kripto verisi yükleniyor…' },
-  forex: { icon: '💱', title: 'Forex', desc: 'EUR/USD, GBP/USD, USD/JPY, USD/TRY, EUR/TRY — majör pariteler.', empty: 'Forex verisi yükleniyor…' },
-  emtia: { icon: '🛢️', title: 'Emtialar', desc: 'Altın, gümüş ve Brent petrol — güvenli liman ve enerji nabzı.', empty: 'Emtia verisi yükleniyor…' },
+  hisse: { icon: 'H', title: 'Hisseler', desc: 'ABD, Borsa İstanbul, Almanya (XETRA), Fransa (Euronext), İngiltere (LSE) ve Japonya (TSE) büyükleri — fiyat, değişim, 5/5 AI puanı tek satırda.', empty: 'Hisse verisi yükleniyor…' },
+  kripto: { icon: 'K', title: 'Kripto Paralar', desc: 'Bitcoin, Ethereum ve büyük coinler — Binance canlı verisiyle (mümkünse).', empty: 'Kripto verisi yükleniyor…' },
+  forex: { icon: 'F', title: 'Forex', desc: 'EUR/USD, GBP/USD, USD/JPY, USD/TRY, EUR/TRY — majör pariteler.', empty: 'Forex verisi yükleniyor…' },
+  emtia: { icon: 'E', title: 'Emtialar', desc: 'Altın, gümüş, Brent ve WTI petrol, doğalgaz, bakır — güvenli liman ve enerji nabzı.', empty: 'Emtia verisi yükleniyor…' },
+  endeks: { icon: 'EN', title: 'Dünya Endeksleri', desc: 'S&P 500, Nasdaq, DAX, CAC 40, FTSE 100, Euro Stoxx 50 ve Nikkei 225 — dünya borsalarının barometresi.', empty: 'Endeks verisi yükleniyor…' },
 };
 
 interface ScanRow { def: SymbolDef; candles: Candle[]; signal: SignalResult; changePct: number | null; rsi: number | null; adx: number | null; volumeRatio: number | null; atrPct: number | null }
 interface AlignmentEntry { def: SymbolDef; buyCount: number; sellCount: number; strength: number }
+
+function NavGlyph({ name }: { name: string }) {
+  const common = { viewBox: '0 0 24 24', width: 21, height: 21, fill: 'none', stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, 'aria-hidden': true };
+  switch (name) {
+    case 'home': return <svg {...common}><path d="M4 11 12 4l8 7" /><path d="M6.5 9.5V20h11V9.5" /></svg>;
+    case 'hisse': return <svg {...common}><path d="M4 17l6-6 4 4 6.5-7" /><path d="M20 8v4h-4" /></svg>;
+    case 'kripto': return <svg {...common}><circle cx="12" cy="12" r="8.5" /><path d="M9.5 9h4a1.8 1.8 0 0 1 0 3.6h-4zM9.5 12.6h4.6a1.8 1.8 0 0 1 0 3.6H9.5zM11 6.8v2.2M11 15v2.2M14 6.8v2.2M14 15v2.2" strokeWidth="1.3" /></svg>;
+    case 'forex': return <svg {...common}><path d="M4 9h13" /><path d="M13.5 5.5 17.5 9l-4 3.5" /><path d="M20 15H7" /><path d="M10.5 11.5 6.5 15l4 3.5" /></svg>;
+    case 'emtia': return <svg {...common}><path d="M12 3.5s5.5 6.2 5.5 10.4a5.5 5.5 0 1 1-11 0C6.5 9.7 12 3.5 12 3.5z" /></svg>;
+    case 'endeks': return <svg {...common}><path d="M4 20h16" /><path d="M6.5 20v-7" /><path d="M11 20V6" /><path d="M15.5 20v-9" /><path d="M20 20v-5" /></svg>;
+    default: return null;
+  }
+}
 
 export default function App() {
   const [tab, setTab] = useState<Tab>('home');
@@ -51,7 +66,7 @@ export default function App() {
   const [scanning, setScanning] = useState(false);
   const [watch, setWatch] = useState<string[]>(loadWatch);
   const [show, setShow] = useState<OverlayVisibility>({ ema: true, bb: true, vwap: false, ichimoku: false, sar: false });
-  const [assetFilter, setAssetFilter] = useState<'tümü' | 'kripto' | 'forex' | 'hisse' | 'emtia'>('tümü');
+  const [assetFilter, setAssetFilter] = useState<'tümü' | AssetClass>('tümü');
   const [signalFilter, setSignalFilter] = useState<'tümü' | 'AL' | 'SAT'>('tümü');
   const [search, setSearch] = useState('');
   const [align, setAlign] = useState<Record<string, AlignmentEntry>>({});
@@ -146,13 +161,18 @@ export default function App() {
     return [...t];
   }, [now]);
   const opportunities = useMemo(
-    () => [...openRows].filter((r) => r.signal.action !== 'BEKLE').sort((a, b) => b.signal.confidence - a.signal.confidence).slice(0, 6),
+    () => [...openRows].filter((r) => r.signal.action !== 'BEKLE').sort((a, b) => b.signal.confidence - a.signal.confidence).slice(0, 4),
     [openRows]
   );
-  const cheapest = useMemo(
-    () => [...openRows].filter((r) => r.def.asset === 'hisse').sort((a, b) => a.signal.price - b.signal.price).slice(0, 8),
-    [openRows]
-  );
+  // "En ucuz" yalnızca aynı para biriminde anlamlı — tek para biriminden tek liste
+  const cheapest = useMemo(() => {
+    const stocks = openRows.filter((r) => r.def.asset === 'hisse');
+    for (const cur of ['TRY', 'USD', 'EUR', 'JPY', 'GBp']) {
+      const rows = stocks.filter((r) => r.def.currency === cur);
+      if (rows.length) return [...rows].sort((a, b) => a.signal.price - b.signal.price).slice(0, 5);
+    }
+    return [];
+  }, [openRows]);
   const filteredScan = useMemo(() => {
     let rows = scan;
     if (assetFilter !== 'tümü') rows = rows.filter((r) => r.def.asset === assetFilter);
@@ -167,14 +187,12 @@ export default function App() {
       .sort((a, b) => b.rating.value - a.rating.value || b.signal.confidence - a.signal.confidence),
     [scan]
   );
-  const rankedOpen = useMemo(() => ranked.filter((r) => isMarketOpen(r.def, now)), [ranked, now]);
-  const strongBuys = useMemo(() => rankedOpen.filter((r) => r.rating.value >= 4).slice(0, 6), [rankedOpen]);
-  const spotlight = useMemo(
-    () => rankedOpen.find((r) => r.signal.action !== 'BEKLE' && r.rating.value >= 4)
-      ?? rankedOpen.find((r) => r.signal.action !== 'BEKLE')
-      ?? rankedOpen[0] ?? null,
-    [rankedOpen]
-  );
+  const movers = useMemo(() => {
+    const withChg = openRows.filter((r) => r.changePct !== null);
+    const gainers = [...withChg].sort((a, b) => (b.changePct ?? 0) - (a.changePct ?? 0)).slice(0, 5);
+    const losers = [...withChg].sort((a, b) => (a.changePct ?? 0) - (b.changePct ?? 0)).slice(0, 5);
+    return { gainers, losers };
+  }, [openRows]);
   const searchResults = useMemo(() => {
     const q = search.trim().toLocaleLowerCase('tr');
     if (!q) return [];
@@ -235,7 +253,7 @@ export default function App() {
           </div>
         </div>
         {!rows.some((r) => isMarketOpen(r.def, now)) && (
-          <p className="closed-strip" role="status">🔒 Bu piyasa şu an kapalı — gösterilen fiyatlar son kapanış verisidir, sinyaller gün içi taze değildir.</p>
+          <p className="closed-strip" role="status">Bu piyasa şu an kapalı — gösterilen fiyatlar son kapanış verisidir, sinyaller gün içi taze değildir.</p>
         )}
         <div className="stat-strip" aria-label="Piyasa özeti">
           <div className="stat-cell"><span className="stat-num up mono">{ups}</span><span className="muted small">Yükselen</span></div>
@@ -286,24 +304,24 @@ export default function App() {
       <header className="topbar">
         <div className="logo" aria-label="StockAI BuySell">
           <svg className="logo-mark" viewBox="0 0 40 40" width="34" height="34" aria-hidden="true">
-            <rect x="2" y="2" width="36" height="36" rx="11" fill="#f0b90b" />
-            <path d="M12 25.5 18 19l5 5 8.5-9.5" fill="none" stroke="#0b0e11" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
-            <circle cx="31.5" cy="14.5" r="2.3" fill="#0b0e11" />
+            <rect x="2" y="2" width="36" height="36" rx="9" fill="#1d5fd1" />
+            <path d="M12 25.5 18 19l5 5 8.5-9.5" fill="none" stroke="#ffffff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+            <circle cx="31.5" cy="14.5" r="2.3" fill="#ffffff" />
           </svg>
           <span className="logo-text">StockAI<em>BuySell</em></span>
         </div>
         <div className="top-actions">
-          <span className="badge"><i className={source === 'canlı' ? 'live-dot' : 'live-dot sim'} aria-hidden="true" />{source === 'canlı' ? 'Canlı · Binance' : 'Simüle veri'} · {tf}</span>
+          <span className="badge"><i className={source === 'canlı' ? 'live-dot' : 'live-dot sim'} aria-hidden="true" />{source === 'canlı' ? 'Canlı veri' : 'Simüle veri'} · {tf}</span>
           <button className="icon-btn" onClick={runScan} title="Yenile" aria-label="Verileri yenile">↻</button>
           <button className="icon-btn" onClick={() => setShowTour(true)} title="Nasıl kullanılır?" aria-label="Nasıl kullanılır?">?</button>
         </div>
       </header>
 
       <main className="content">
-        {/* 🔍 Üstte arama */}
+        {/* Üstte arama */}
         <div className="search-wrap">
           <div className="search-box">
-            <span className="search-icon">🔍</span>
+            <span className="search-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span>
             <input
               type="text"
               value={search}
@@ -312,7 +330,7 @@ export default function App() {
               aria-label="Sembol ara"
               autoComplete="off"
             />
-            {search && <button className="search-clear" onClick={() => setSearch('')} aria-label="Temizle">✕</button>}
+            {search && <button className="search-clear" onClick={() => setSearch('')} aria-label="Temizle">×</button>}
           </div>
           {search.trim() && (
             <div className="search-dropdown" role="listbox">
@@ -331,11 +349,11 @@ export default function App() {
           <div className="home-grid">
             <div className="home-main">
             <section className="hero">
-              <span className="hero-eyebrow">⚡ AI destekli piyasa radarı</span>
-              <h1>Günün <em>Fırsatları</em></h1>
-              <p>32 sembol • 20+ indikatör • 5 üzerinden AI puanı. {scanning ? 'Piyasalar gerçek verilerle taranıyor…' : 'Tarama tamamlandı.'} Yalnız açık piyasalar listelenir.</p>
+              <span className="hero-eyebrow">Teknik Sinyal Radarı</span>
+              <h1>Günün <em>Sinyalleri</em></h1>
+              <p>{SYMBOLS.length} sembol · dünya borsaları ve kripto canlı taranıyor. {scanning ? 'Veriler işleniyor…' : 'Tarama tamam.'} Kapalı piyasalar ana ekranda gizlenir.</p>
               {closedTitles.length > 0 && (
-                <p className="closed-strip" role="status">🔒 Şu an kapalı: <strong>{closedTitles.join(', ')}</strong> — kapalı piyasaların sembolleri ana ekranda gösterilmez. Kripto 7/24 açık.</p>
+                <p className="closed-strip" role="status">Şu an kapalı: <strong>{closedTitles.join(', ')}</strong> — kapalı piyasalar listelenmez; detayında grafik açık + uyarı gösterilir. Kripto 7/24 açık.</p>
               )}
               <div className="tf-row">
                 {TIMEFRAMES.map((t) => (
@@ -346,60 +364,51 @@ export default function App() {
 
             {/* Hızlı erişim — büyük yuvarlak ikonlar */}
             <div className="quick-actions" aria-label="Hızlı erişim">
-              {([['signals', '📡', 'Sinyaller'], ['ai', '🤖', 'AI Analiz'], ['news', '📰', 'Haberler'], ['watch', '⭐', 'İzleme']] as [Tab, string, string][]).map(([id, icon, label]) => (
+              {([
+                ['signals', 'Sinyaller', <path key="i" d="M3 12h4l2-7 4 14 2-7h6" />],
+                ['ai', 'AI Analiz', <g key="i"><rect x="7" y="7" width="10" height="10" rx="2.5" /><path d="M9 2v2.5M15 2v2.5M9 19.5V22M15 19.5V22M2 9h2.5M2 15h2.5M19.5 9H22M19.5 15H22" /></g>],
+                ['news', 'Haberler', <g key="i"><path d="M4 6h16M4 12h16M4 18h10" /></g>],
+                ['watch', 'İzleme', <path key="i" d="M12 3l2.7 5.6 6.1.7-4.6 4.1 1.2 6-5.4-3-5.4 3 1.2-6L4.2 9.3l6.1-.7L12 3z" strokeLinejoin="round" />],
+              ] as [Tab, string, ReactNode][]).map(([id, label, icon]) => (
                 <button key={id} className="quick-btn" onClick={() => setTab(id)} aria-label={label}>
-                  <span className="quick-icon" aria-hidden="true">{icon}</span>
+                  <span className="quick-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">{icon}</svg>
+                  </span>
                   <small>{label}</small>
                 </button>
               ))}
             </div>
 
-            {/* 🔥 ANIN FIRSATI */}
-            <h2 className="section-title">🔥 Anın Fırsatı <small>(5 üzerinden en yüksek puan)</small></h2>
-            {scanning && !spotlight && <p className="muted">Piyasalar taranıyor…</p>}
-            {!scanning && !spotlight && <p className="muted">Şu an açık hiçbir piyasada sinyal üreten fırsat yok. Kripto 7/24 açık — çip filtresini deneyin.</p>}
-            {spotlight && (
-              <div className="moment">
-                <button className="moment-card" onClick={() => openSymbol(spotlight.def.symbol)}>
-                  <RatingGauge rating={spotlight.rating.value} />
-                  <div className="moment-info">
-                    <div className="card-head">
-                      <div><strong>{spotlight.def.symbol}</strong><span className="muted">{spotlight.def.name} • {spotlight.def.asset}</span></div>
-                      <span className="pill" style={{ background: actionColor(spotlight.signal.action) + '22', color: actionColor(spotlight.signal.action) }}>{spotlight.signal.action}</span>
-                    </div>
-                    <div className="price-row" style={{ margin: 0 }}>
-                      <span className="price">{fmtPrice(spotlight.signal.price)} {spotlight.def.currency}</span>
-                      <span className={spotlight.changePct !== null && spotlight.changePct >= 0 ? 'up' : 'down'}>{spotlight.changePct !== null ? `%${fmt(spotlight.changePct)}` : ''}</span>
-                    </div>
-                    <div className="muted small">
-                      {spotlight.rating.value >= 4
-                        ? 'Güçlü Alış bölgesi — 5/5’e yakın lider aday.'
-                        : 'Şu an 4.0+ (Güçlü Alış) fırsat yok — en güçlü aday bu.'}
-                      {' '}Güven %{spotlight.signal.confidence} • Skor {spotlight.signal.score}
-                    </div>
-                    <span className="btn-mini">Grafiği & AI yorumunu gör →</span>
-                  </div>
-                </button>
-                {strongBuys.length > 0 && (
-                  <div className="moment-list">
-                    <div className="muted small moment-list-title">⭐ 5 üzerinden 4.0+ alanlar (5/5’ler en üstte)</div>
-                    {strongBuys.map((r) => (
-                      <button key={r.def.symbol} className="moment-row" onClick={() => openSymbol(r.def.symbol)}>
-                        <span className="moment-row-sym"><strong>{r.def.symbol}</strong><span className="muted">{r.def.name}</span></span>
-                        <span className="moment-row-right">
-                          <strong>{fmtPrice(r.signal.price)} {r.def.currency}</strong>
-                          <span className="pill sm" style={{ background: r.rating.band.color + '22', color: r.rating.band.color }}>
-                            {r.rating.value.toLocaleString('tr-TR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}/5 {r.rating.band.label}
-                          </span>
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                )}
+            {/* Yükselenler / Düşenler — tek bakışta piyasa */}
+            <h2 className="section-title">Yükselenler ve Düşenler <small>(açık piyasalar)</small></h2>
+            <div className="movers">
+              <div className="movers-col">
+                <div className="movers-head up"><span>▲ Yükselenler</span><small>{tf}</small></div>
+                {movers.gainers.map((r) => (
+                  <button key={r.def.symbol} className="mover-row" onClick={() => openSymbol(r.def.symbol)}>
+                    <span className="mover-sym"><strong>{r.def.symbol}</strong><small>{r.def.name}</small></span>
+                    <span className="pct-pill up">▲ %{fmt(Math.abs(r.changePct ?? 0))}</span>
+                  </button>
+                ))}
+                {!scanning && movers.gainers.length === 0 && <p className="muted small">Yükselen açık piyasa yok.</p>}
               </div>
-            )}
+              <div className="movers-col">
+                <div className="movers-head down"><span>▼ Düşenler</span><small>{tf}</small></div>
+                {movers.losers.map((r) => (
+                  <button key={r.def.symbol} className="mover-row" onClick={() => openSymbol(r.def.symbol)}>
+                    <span className="mover-sym"><strong>{r.def.symbol}</strong><small>{r.def.name}</small></span>
+                    <span className="pct-pill down">▼ %{fmt(Math.abs(r.changePct ?? 0))}</span>
+                  </button>
+                ))}
+                {!scanning && movers.losers.length === 0 && <p className="muted small">Düşen açık piyasa yok.</p>}
+              </div>
+            </div>
 
-            <h2 className="section-title">🔥 Günün Fırsatları <small>({tf} vade)</small></h2>
+            {/* Kripto nabzı — kendini 60 sn'de bir günceller */}
+            <h2 className="section-title">Kripto Nabzı <small>(7/24 · 60 sn'de bir yenilenir)</small></h2>
+            <CryptoPulse />
+
+            <h2 className="section-title">Günün Sinyalleri <small>({tf} vade)</small></h2>
             {scanning && opportunities.length === 0 && (
               <div className="cards" aria-busy="true" aria-label="Fırsatlar yükleniyor">
                 {[0, 1, 2].map((i) => (
@@ -429,14 +438,14 @@ export default function App() {
               ))}
             </div>
 
-            <h2 className="section-title">💸 En Ucuz Hisseler <small>(yalnız açık borsalar)</small></h2>
+            <h2 className="section-title">En Ucuz Hisseler <small>(tek para biriminde, en düşük fiyata göre)</small></h2>
             {!scanning && cheapest.length === 0 && <p className="muted">Şu an açık hisse piyasası yok (ABD & BIST kapalı). Mumlar son kapanış verisiyle detaydan izlenebilir.</p>}
             <div className="list">
               {cheapest.map((r) => (
                 <button key={r.def.symbol} className="row" onClick={() => openSymbol(r.def.symbol)}>
                   <div><strong>{r.def.symbol}</strong><span className="muted">{r.def.name}</span></div>
                   <div className="row-right">
-                    <strong>{fmtPrice(r.signal.price)} ₺</strong>
+                    <strong>{fmtPrice(r.signal.price)} {r.def.currency}</strong>
                     <span className="pill sm" style={{ color: actionColor(r.signal.action) }}>{r.signal.action}</span>
                   </div>
                 </button>
@@ -446,7 +455,7 @@ export default function App() {
             <aside className="home-side" aria-label="Güçlü sinyaller ve piyasa haberleri">
               <section className="side-panel side-sell" aria-label="Tüm vadelerde sat verenler">
                 <div className="side-head">
-                  <span className="side-title">🔻 Güçlü Sat'lar</span>
+                  <span className="side-title">▼ Güçlü Sat'lar</span>
                   <small>{allTfLists.strictSell.length ? `${allTfLists.strictSell.length} sembol • 6/6 vadede SAT` : '6/6 uyumu yok — en yakınlar 5/6'}</small>
                 </div>
                 {(allTfLists.strictSell.length ? allTfLists.strictSell : allTfLists.softSell).slice(0, 5).map((r) => renderAlignmentPill(r, 'sell'))}
@@ -455,7 +464,7 @@ export default function App() {
 
               <section className="side-panel side-buy" aria-label="Tüm vadelerde al verenler">
                 <div className="side-head">
-                  <span className="side-title">🔺 Güçlü Al'lar</span>
+                  <span className="side-title">▲ Güçlü Al'lar</span>
                   <small>{allTfLists.strictBuy.length ? `${allTfLists.strictBuy.length} sembol • 6/6 vadede AL` : '6/6 uyumu yok — en yakınlar 5/6'}</small>
                 </div>
                 {(allTfLists.strictBuy.length ? allTfLists.strictBuy : allTfLists.softBuy).slice(0, 5).map((r) => renderAlignmentPill(r, 'buy'))}
@@ -480,18 +489,19 @@ export default function App() {
         {tab === 'kripto' && renderMarketPage('kripto')}
         {tab === 'forex' && renderMarketPage('forex')}
         {tab === 'emtia' && renderMarketPage('emtia')}
+        {tab === 'endeks' && renderMarketPage('endeks')}
 
         {tab === 'signals' && (
           <>
-            <h1 className="page-title">📡 Tüm Sinyaller</h1>
-            <p className="page-hint">32 sembolün AI skoru büyükten küçüğe sıralı. Vade ve varlık sınıfını seçin; AL / SAT filtreleyin; satıra dokunun.</p>
+            <h1 className="page-title">Tüm Sinyaller</h1>
+            <p className="page-hint">{SYMBOLS.length} sembolün AI skoru büyükten küçüğe sıralı. Vade ve varlık sınıfını seçin; AL / SAT filtreleyin; satıra dokunun.</p>
             <div className="tf-row">
               {TIMEFRAMES.map((t) => (
                 <button key={t.id} className={tf === t.id ? 'chip active' : 'chip'} onClick={() => setTf(t.id)}>{t.label}</button>
               ))}
             </div>
             <div className="tf-row">
-              {(['tümü', 'kripto', 'forex', 'hisse', 'emtia'] as const).map((a) => (
+              {(['tümü', 'kripto', 'forex', 'hisse', 'emtia', 'endeks'] as const).map((a) => (
                 <button key={a} className={assetFilter === a ? 'chip active' : 'chip'} onClick={() => setAssetFilter(a)}>{a === 'tümü' ? 'Tümü' : a}</button>
               ))}
             </div>
@@ -521,7 +531,7 @@ export default function App() {
 
         {tab === 'ai' && (
           <>
-            <h1 className="page-title">🤖 AI Değerlendirme</h1>
+            <h1 className="page-title">AI Değerlendirme</h1>
             <p className="page-hint">Bir sembol seçin — AI trend, momentum, volatilite ve seviyeleri Türkçe özetlesin; 0–100 skor ve 5 üzerinden puan versin.</p>
             <div className="picker">
               <select value={symbol} onChange={(e) => setSymbol(e.target.value)}>
@@ -547,7 +557,7 @@ export default function App() {
                 <div className="rating-panel">
                   <RatingGauge rating={rating.value} />
                   <div className="rating-panel-info">
-                    <h3>⭐ 5 Üzerinden Puan</h3>
+                    <h3>5 Üzerinden Puan</h3>
                     <p className="rating-panel-text" style={{ color: rating.band.color }}>{rating.text}</p>
                     <p className="muted small">{rating.band.description}</p>
                     <p className="muted small">0 = Güçlü Satış • 2.5 = Nötr • 5 = Güçlü Alış</p>
@@ -555,15 +565,16 @@ export default function App() {
                 </div>
 
                 <p className="ai-summary">{ai.summary}</p>
-                <div className="ai-block"><h3>📊 Trend</h3><p>{ai.trendText}</p></div>
-                <div className="ai-block"><h3>⚡ Momentum</h3><p>{ai.momentumText}</p></div>
-                <div className="ai-block"><h3>🌊 Volatilite</h3><p>{ai.volatilityText}</p></div>
-                <div className="ai-block"><h3>🎯 Seviyeler</h3><p>{ai.levelsText}</p></div>
+                <div className="ai-block highlight"><h3>Alım Bölgesi ve Senaryolar</h3><pre className="plan-text">{ai.planText}</pre></div>
+                <div className="ai-block"><h3>Trend</h3><p>{ai.trendText}</p></div>
+                <div className="ai-block"><h3>Momentum</h3><p>{ai.momentumText}</p></div>
+                <div className="ai-block"><h3>Volatilite</h3><p>{ai.volatilityText}</p></div>
+                <div className="ai-block"><h3>Seviyeler ve Senaryolar</h3><p>{ai.levelsText}</p></div>
                 <div className="ai-cols">
-                  <div className="ai-block"><h3>✅ Artılar</h3><ul>{ai.pros.map((p) => <li key={p}>{p}</li>)}</ul></div>
-                  <div className="ai-block"><h3>⚠️ Eksiler</h3><ul>{ai.cons.map((p) => <li key={p}>{p}</li>)}</ul></div>
+                  <div className="ai-block"><h3>Artılar</h3><ul>{ai.pros.map((p) => <li key={p}>{p}</li>)}</ul></div>
+                  <div className="ai-block"><h3>Eksiler</h3><ul>{ai.cons.map((p) => <li key={p}>{p}</li>)}</ul></div>
                 </div>
-                <div className="ai-block highlight"><h3>💡 Önerilen Yaklaşım</h3><p>{ai.suggestedAction}</p></div>
+                <div className="ai-block highlight"><h3>Önerilen Yaklaşım</h3><p>{ai.suggestedAction}</p></div>
                 <button className="btn-primary" onClick={() => openSymbol(symbol)}>Grafiği & sinyalleri aç →</button>
               </div>
             )}
@@ -572,7 +583,7 @@ export default function App() {
 
         {tab === 'watch' && (
           <>
-            <h1 className="page-title">⭐ İzleme Listem</h1>
+            <h1 className="page-title">İzleme Listem</h1>
             <p className="page-hint">Takip ettiğiniz semboller burada. Bir satıra dokunun → detay sayfası; ✕ ile listeden çıkarın.</p>
             {watch.length === 0 && <p className="muted">Henüz sembol eklemediniz. Detay sayfasındaki ☆ simgesine dokunun.</p>}
             <div className="list">
@@ -595,9 +606,9 @@ export default function App() {
         )}
 
         <p className="disclaimer">
-          ⚠️ Bu uygulama eğitim amaçlıdır, yatırım tavsiyesi değildir. Sinyaller teknik indikatörlere dayanır;
-          geçmiş performans geleceği garanti etmez. Kripto verileri Binance üzerinden canlı çekilir; diğer sembollerde
-          simüle veri kullanılır. Kendi risk yönetiminizi yapın.
+          <strong>Yasal uyarı:</strong> StockAI BuySell bir analiz ve eğitim aracıdır; yatırım danışmanlığı hizmeti vermez.
+          Sinyaller ile AI skorları teknik göstergelere dayanır; veriler gecikmeli, eksik veya simüle olabilir.
+          Geçmiş performans gelecekteki sonuçların garantisi değildir. Kararlarınızı kendi araştırmanızla ve risk toleransınızla verin; gerekirse lisanslı bir danışmana başvurun.
         </p>
       </main>
 
@@ -623,14 +634,15 @@ export default function App() {
       {/* Yüzen hap alt navigasyon — piyasalar elinizin altında */}
       <nav className="bottom-nav" aria-label="Ana gezinme">
         {([
-          ['home', '🏠', 'Ana Sayfa'],
-          ['hisse', '📈', 'Hisseler'],
-          ['kripto', '₿', 'Kripto'],
-          ['forex', '💱', 'Forex'],
-          ['emtia', '🛢️', 'Emtia'],
+          ['home', 'home', 'Ana Sayfa'],
+          ['hisse', 'hisse', 'Hisseler'],
+          ['kripto', 'kripto', 'Kripto'],
+          ['forex', 'forex', 'Forex'],
+          ['emtia', 'emtia', 'Emtia'],
+          ['endeks', 'endeks', 'Endeks'],
         ] as [Tab, string, string][]).map(([id, icon, label]) => (
           <button key={id} className={tab === id ? 'nav-btn active' : 'nav-btn'} onClick={() => setTab(id)} aria-current={tab === id ? 'page' : undefined} aria-label={label}>
-            <span className="nav-icon" aria-hidden="true">{icon}</span>
+            <span className="nav-icon" aria-hidden="true"><NavGlyph name={icon} /></span>
             <small>{label}</small>
           </button>
         ))}

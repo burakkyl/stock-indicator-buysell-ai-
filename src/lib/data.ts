@@ -38,6 +38,17 @@ export const SYMBOLS: SymbolDef[] = [
   { symbol: 'XAU/USD', name: 'Altın (Ons)', asset: 'emtia', basePrice: 2645, volatility: 0.004, drift: 0.0001, yahoo: 'GC=F', exchange: 'commodity', currency: 'USD' },
   { symbol: 'XAG/USD', name: 'Gümüş (Ons)', asset: 'emtia', basePrice: 30.8, volatility: 0.007, drift: 0.0001, yahoo: 'SI=F', exchange: 'commodity', currency: 'USD' },
   { symbol: 'BRENT', name: 'Brent Petrol', asset: 'emtia', basePrice: 72.4, volatility: 0.008, drift: 0.00005, yahoo: 'BZ=F', exchange: 'commodity', currency: 'USD' },
+  { symbol: 'CL/USD', name: 'WTI Ham Petrol', asset: 'emtia', basePrice: 69.1, volatility: 0.009, drift: 0.00004, yahoo: 'CL=F', exchange: 'commodity', currency: 'USD' },
+  { symbol: 'NG/USD', name: 'Doğalgaz', asset: 'emtia', basePrice: 3.1, volatility: 0.018, drift: 0.00002, yahoo: 'NG=F', exchange: 'commodity', currency: 'USD' },
+  { symbol: 'HG/USD', name: 'Bakır (Libre)', asset: 'emtia', basePrice: 4.15, volatility: 0.009, drift: 0.00005, yahoo: 'HG=F', exchange: 'commodity', currency: 'USD' },
+  // Dünya endeksleri (Yahoo anahtarsız)
+  { symbol: 'SPX', name: 'S&P 500 · ABD', asset: 'endeks', basePrice: 5970, volatility: 0.005, drift: 0.00012, yahoo: '^GSPC', exchange: 'us', currency: 'USD' },
+  { symbol: 'IXIC', name: 'Nasdaq Bileşik · ABD', asset: 'endeks', basePrice: 19280, volatility: 0.007, drift: 0.00015, yahoo: '^IXIC', exchange: 'us', currency: 'USD' },
+  { symbol: 'DAX', name: 'DAX 40 · Almanya', asset: 'endeks', basePrice: 21400, volatility: 0.006, drift: 0.00012, yahoo: '^GDAXI', exchange: 'xetra', currency: 'EUR' },
+  { symbol: 'CAC40', name: 'CAC 40 · Fransa', asset: 'endeks', basePrice: 7420, volatility: 0.006, drift: 0.00009, yahoo: '^FCHI', exchange: 'euronext', currency: 'EUR' },
+  { symbol: 'FTSE100', name: 'FTSE 100 · İngiltere', asset: 'endeks', basePrice: 8260, volatility: 0.005, drift: 0.00005, yahoo: '^FTSE', exchange: 'lse', currency: 'GBP' },
+  { symbol: 'STOXX50E', name: 'Euro Stoxx 50 · Avrupa', asset: 'endeks', basePrice: 4890, volatility: 0.006, drift: 0.0001, yahoo: '^STOXX50E', exchange: 'euronext', currency: 'EUR' },
+  { symbol: 'N225', name: 'Nikkei 225 · Japonya', asset: 'endeks', basePrice: 39280, volatility: 0.009, drift: 0.0001, yahoo: '^N225', exchange: 'tse', currency: 'JPY' },
   // ABD hisseleri
   { symbol: 'AAPL', name: 'Apple', asset: 'hisse', basePrice: 232, volatility: 0.008, drift: 0.00015, yahoo: 'AAPL', exchange: 'us', currency: 'USD' },
   { symbol: 'MSFT', name: 'Microsoft', asset: 'hisse', basePrice: 428, volatility: 0.007, drift: 0.00015, yahoo: 'MSFT', exchange: 'us', currency: 'USD' },
@@ -56,6 +67,25 @@ export const SYMBOLS: SymbolDef[] = [
   { symbol: 'FROTO', name: 'Ford Otosan', asset: 'hisse', basePrice: 1045, volatility: 0.011, drift: 0.00015, yahoo: 'FROTO.IS', exchange: 'bist', currency: 'TRY' },
   { symbol: 'TUPRS', name: 'Tüpraş', asset: 'hisse', basePrice: 142, volatility: 0.012, drift: 0.0001, yahoo: 'TUPRS.IS', exchange: 'bist', currency: 'TRY' },
   { symbol: 'AKBNK', name: 'Akbank', asset: 'hisse', basePrice: 62.8, volatility: 0.013, drift: 0.00015, yahoo: 'AKBNK.IS', exchange: 'bist', currency: 'TRY' },
+  // Almanya hisseleri (XETRA)
+  { symbol: 'SAP.DE', name: 'SAP SE', asset: 'hisse', basePrice: 231, volatility: 0.009, drift: 0.00012, yahoo: 'SAP.DE', exchange: 'xetra', currency: 'EUR' },
+  { symbol: 'SIE.DE', name: 'Siemens', asset: 'hisse', basePrice: 176, volatility: 0.008, drift: 0.0001, yahoo: 'SIE.DE', exchange: 'xetra', currency: 'EUR' },
+  { symbol: 'ALV.DE', name: 'Allianz', asset: 'hisse', basePrice: 298, volatility: 0.007, drift: 0.0001, yahoo: 'ALV.DE', exchange: 'xetra', currency: 'EUR' },
+  { symbol: 'MBG.DE', name: 'Mercedes-Benz', asset: 'hisse', basePrice: 58.4, volatility: 0.011, drift: 0.00002, yahoo: 'MBG.DE', exchange: 'xetra', currency: 'EUR' },
+  // Fransa hisseleri (Euronext Paris)
+  { symbol: 'MC.PA', name: 'LVMH', asset: 'hisse', basePrice: 628, volatility: 0.009, drift: 0.00008, yahoo: 'MC.PA', exchange: 'euronext', currency: 'EUR' },
+  { symbol: 'AIR.PA', name: 'Airbus', asset: 'hisse', basePrice: 158, volatility: 0.009, drift: 0.0001, yahoo: 'AIR.PA', exchange: 'euronext', currency: 'EUR' },
+  { symbol: 'TTE.PA', name: 'TotalEnergies', asset: 'hisse', basePrice: 55.2, volatility: 0.008, drift: 0.00002, yahoo: 'TTE.PA', exchange: 'euronext', currency: 'EUR' },
+  // İngiltere hisseleri (LSE, fiyatlar peni cinsindendir)
+  { symbol: 'SHEL.L', name: 'Shell', asset: 'hisse', basePrice: 2685, volatility: 0.008, drift: 0.00008, yahoo: 'SHEL.L', exchange: 'lse', currency: 'GBp' },
+  { symbol: 'HSBA.L', name: 'HSBC', asset: 'hisse', basePrice: 742, volatility: 0.008, drift: 0.00006, yahoo: 'HSBA.L', exchange: 'lse', currency: 'GBp' },
+  { symbol: 'AZN.L', name: 'AstraZeneca', asset: 'hisse', basePrice: 10350, volatility: 0.008, drift: 0.0001, yahoo: 'AZN.L', exchange: 'lse', currency: 'GBp' },
+  { symbol: 'BP.L', name: 'BP', asset: 'hisse', basePrice: 418, volatility: 0.009, drift: 0.00001, yahoo: 'BP.L', exchange: 'lse', currency: 'GBp' },
+  // Japonya hisseleri (Tokyo, fiyatlar yen cinsindendir)
+  { symbol: '7203.T', name: 'Toyota Motor', asset: 'hisse', basePrice: 2915, volatility: 0.011, drift: 0.00008, yahoo: '7203.T', exchange: 'tse', currency: 'JPY' },
+  { symbol: '6758.T', name: 'Sony Group', asset: 'hisse', basePrice: 3345, volatility: 0.013, drift: 0.0001, yahoo: '6758.T', exchange: 'tse', currency: 'JPY' },
+  { symbol: '7974.T', name: 'Nintendo', asset: 'hisse', basePrice: 9250, volatility: 0.012, drift: 0.0001, yahoo: '7974.T', exchange: 'tse', currency: 'JPY' },
+  { symbol: '9984.T', name: 'SoftBank Group', asset: 'hisse', basePrice: 8820, volatility: 0.02, drift: 0.00015, yahoo: '9984.T', exchange: 'tse', currency: 'JPY' },
 ];
 
 function hashSeed(str: string): number {

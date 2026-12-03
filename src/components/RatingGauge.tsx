@@ -6,7 +6,7 @@ import { ratingBand } from '../lib/rating';
  * İbre CSS dönüşümüyle animasyonlu süpürülür (cubic-bezier yay).
  */
 
-const SEGMENT_COLORS = ['#fb7185', '#fbbf24', '#64748b', '#34d399', '#22c55e'];
+const SEGMENT_COLORS = ['#e1556a', '#e2a63d', '#7c8aa3', '#2fa36b', '#0f7a4d'];
 
 const CX = 110;
 const CY = 108;
@@ -39,7 +39,7 @@ export default function RatingGauge({ rating }: { rating: number }) {
     <div className="rating-gauge" role="img" aria-label={`5 üzerinden ${clamped.toFixed(1)} — ${band.label}`}>
       <svg viewBox="0 0 220 122" width="100%" height="auto">
         {/* Arka plan yayı */}
-        <path d={arcPath(180, 0, R)} stroke="#1b2537" strokeWidth={STROKE + 6} fill="none" strokeLinecap="round" />
+        <path d={arcPath(180, 0, R)} stroke="#e2e8f0" strokeWidth={STROKE + 6} fill="none" strokeLinecap="round" />
         {/* Renkli 5 segment */}
         {SEGMENT_COLORS.map((color, i) => {
           const start = 180 - i * segSpan - gap / 2;
@@ -57,10 +57,10 @@ export default function RatingGauge({ rating }: { rating: number }) {
           );
         })}
         {/* Uç etiketleri: 0 (Satış) — 5 (Alış) */}
-        <text x={CX - R - 2} y={CY + 16} textAnchor="middle" fontSize="12" fontWeight="800" fill="#8b98af">0</text>
-        <text x={CX + R + 2} y={CY + 16} textAnchor="middle" fontSize="12" fontWeight="800" fill="#8b98af">5</text>
-        <text x={CX - R - 2} y={CY + 29} textAnchor="middle" fontSize="8" fontWeight="700" fill="#fb7185" letterSpacing="1">SATIŞ</text>
-        <text x={CX + R + 2} y={CY + 29} textAnchor="middle" fontSize="8" fontWeight="700" fill="#34d399" letterSpacing="1">ALIŞ</text>
+        <text x={CX - R - 2} y={CY + 16} textAnchor="middle" fontSize="12" fontWeight="800" fill="#7c8aa3">0</text>
+        <text x={CX + R + 2} y={CY + 16} textAnchor="middle" fontSize="12" fontWeight="800" fill="#7c8aa3">5</text>
+        <text x={CX - R - 2} y={CY + 29} textAnchor="middle" fontSize="8" fontWeight="700" fill="#d6455e" letterSpacing="1">SATIŞ</text>
+        <text x={CX + R + 2} y={CY + 29} textAnchor="middle" fontSize="8" fontWeight="700" fill="#0f9d63" letterSpacing="1">ALIŞ</text>
         {/* İbre — animasyonlu süpürme */}
         <g
           style={{
@@ -71,14 +71,14 @@ export default function RatingGauge({ rating }: { rating: number }) {
         >
           <polygon
             points={`${CX},${CY - tipLen} ${CX + 6.4},${CY + 2} ${CX},${CY + 14} ${CX - 6.4},${CY + 2}`}
-            fill="#f4f7fd"
-            stroke="#060a13"
+            fill="#182338"
+            stroke="#ffffff"
             strokeWidth="1.6"
             strokeLinejoin="round"
           />
         </g>
-        <circle cx={CX} cy={CY} r="8.5" fill="#f4f7fd" stroke="#060a13" strokeWidth="2.2" />
-        <circle cx={CX} cy={CY} r="3" fill="#060a13" />
+        <circle cx={CX} cy={CY} r="8.5" fill="#182338" stroke="#ffffff" strokeWidth="2.2" />
+        <circle cx={CX} cy={CY} r="3" fill="#ffffff" />
       </svg>
       <div className="rating-gauge-value">
         <strong style={{ color: band.color }} className="mono">{clamped.toLocaleString('tr-TR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</strong>

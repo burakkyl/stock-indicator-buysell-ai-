@@ -66,7 +66,7 @@ export function generateSignal(candles: Candle[]): SignalResult {
   }
 
   // Hacim / OBV
-  if (ind.obvTrend !== null) v('OBV', ind.obvTrend > 0 ? 1 : -1, 0.8, `OBV eğilim %${fmt(ind.obvTrend, 2)}`);
+  if (ind.obvTrend !== null && ind.obvTrend !== 0) v('OBV', ind.obvTrend > 0 ? 1 : -1, 0.8, `OBV eğilim %${fmt(ind.obvTrend, 2)}`);
   if (ind.volumeRatio !== null && ind.volumeRatio > 1.5) {
     const dir = (ind.changePct ?? 0) >= 0 ? 1 : -1;
     v('Hacim', dir, 0.9, `Hacim ortalamanın ${fmt(ind.volumeRatio, 1)}x üzerinde`);
@@ -92,10 +92,10 @@ export function generateSignal(candles: Candle[]): SignalResult {
   const volatilityRegime: SignalResult['volatilityRegime'] = atrPct > 3 ? 'Yüksek' : atrPct < 0.8 ? 'Düşük' : 'Normal';
 
   let action: SignalResult['action'] = 'BEKLE';
-  if (score >= 35 && confidence >= 55) action = 'GÜÇLÜ AL';
-  else if (score >= 15) action = 'AL';
-  else if (score <= -35 && confidence >= 55) action = 'GÜÇLÜ SAT';
-  else if (score <= -15) action = 'SAT';
+  if (score >= 48 && confidence >= 62) action = 'GÜÇLÜ AL';
+  else if (score >= 17) action = 'AL';
+  else if (score <= -48 && confidence >= 62) action = 'GÜÇLÜ SAT';
+  else if (score <= -17) action = 'SAT';
 
   // ATR tabanlı SL/TP — gerçekçi risk yönetimi
   const atr = ind.atr ?? price * 0.01;
