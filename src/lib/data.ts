@@ -571,22 +571,44 @@ export function generateCandles(def: SymbolDef, tf: Timeframe, count = 220): Can
 async function fetchBinance(def: SymbolDef, tf: Timeframe, limit = 220): Promise<Candle[] | null> {
   if (!def.binance) return null;
   const meta = TIMEFRAMES.find((t) => t.id === tf)!;
+  const pages = limit > 1000 ? Math.min(3, Math.ceil(limit / 1000)) : 1;
   try {
     const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), 5500);
-    const res = await fetch(
-      `https://api.binance.com/api/v3/klines?symbol=${def.binance}&interval=${meta.binance}&limit=${limit}`,
-      { signal: ctrl.signal }
-    );
+    const t = setTimeout(() => ctrl.abort(), pages > 1 ? 9000 : 5500);
+    let all: Candle[] = [];
+    let endTime: number | undefined = undefined;
+    for (let p = 0; p < pages; p++) {
+      const qs = new URLSearchParams({
+        symbol: def.binance,
+        interval: meta.binance,
+        limit: String(Math.min(1000, limit)),
+      });
+      if (endTime !== undefined) qs.set('endTime', String(endTime));
+      const res = await fetch(`https://api.binance.com/api/v3/klines?${qs.toString()}`, { signal: ctrl.signal });
+      if (!res.ok) break;
+      const rows: any[] = await res.json();
+      if (!Array.isArray(rows) || rows.length === 0) break;
+      const mapped: Candle[] = rows.map((r) => ({
+        time: Math.floor(r[0] / 1000),
+        open: parseFloat(r[1]), high: parseFloat(r[2]), low: parseFloat(r[3]), close: parseFloat(r[4]),
+        volume: parseFloat(r[5]),
+      }));
+      all = mapped.concat(all);
+      if (rows.length < 1000) break;
+      endTime = Number(rows[0][0]) - 1;
+    }
     clearTimeout(t);
-    if (!res.ok) return null;
-    const rows: any[] = await res.json();
-    if (!Array.isArray(rows) || rows.length < 30) return null;
-    return rows.map((r) => ({
-      time: Math.floor(r[0] / 1000),
-      open: parseFloat(r[1]), high: parseFloat(r[2]), low: parseFloat(r[3]), close: parseFloat(r[4]),
-      volume: parseFloat(r[5]),
-    }));
+    if (all.length < 30) return null;
+    // Tekrarlı zaman damgalarını temizle ve kronolojik sırala
+    const seen = new Set<number>();
+    const deduped: Candle[] = [];
+    for (const c of all) {
+      if (seen.has(c.time)) continue;
+      seen.add(c.time);
+      deduped.push(c);
+    }
+    deduped.sort((a, b) => a.time - b.time);
+    return deduped.slice(-limit);
   } catch {
     return null;
   }
@@ -604,11 +626,11 @@ const YAHOO_CFG: Record<Timeframe, { range: string; interval: string; agg4h?: bo
 
 const YAHOO_CFG_DEEP: Record<Timeframe, { range: string; interval: string; agg4h?: boolean }> = {
   '1m': { range: '7d', interval: '1m' },
-  '5m': { range: '1mo', interval: '5m' },
-  '15m': { range: '1mo', interval: '15m' },
-  '1h': { range: '6mo', interval: '60m' },
-  '4h': { range: '1y', interval: '60m', agg4h: true },
-  '1D': { range: '5y', interval: '1d' },
+  '5m': { range: '60d', interval: '5m' },
+  '15m': { range: '60d', interval: '15m' },
+  '1h': { range: '2y', interval: '60m' },
+  '4h': { range: '2y', interval: '60m', agg4h: true },
+  '1D': { range: '10y', interval: '1d' },
 };
 
 async function fetchYahooProxy(ticker: string, range: string, interval: string, signal: AbortSignal) {
@@ -637,10 +659,10 @@ async function fetchYahoo(def: SymbolDef, tf: Timeframe, bypassBreaker = false, 
   if (!def.yahoo) return null;
   if (!bypassBreaker && Date.now() < yahooBlockedUntil) return null;
   const cfg = fullHistory ? YAHOO_CFG_DEEP[tf] : YAHOO_CFG[tf];
-  const maxBars = fullHistory ? 1500 : 220;
+  const maxBars = fullHistory ? 4000 : 220;
   try {
     const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), fullHistory ? 7000 : 5000);
+    const t = setTimeout(() => ctrl.abort(), fullHistory ? 10500 : 5000);
     let json: any = null;
     try { json = await fetchYahooProxy(def.yahoo, cfg.range, cfg.interval, ctrl.signal); } catch { json = null; }
     if (!json) {
@@ -707,13 +729,13 @@ export async function loadCandles(def: SymbolDef, tf: Timeframe, opts?: { bypass
   if (hit && Date.now() - hit.at < CACHE_TTL_MS && (!opts?.bypassBreaker || hit.data.source === 'canlı')) return hit.data;
 
   let data: LoadedData | null = null;
-  const binance = await fetchBinance(def, tf, full ? 1000 : 220);
+  const binance = await fetchBinance(def, tf, full ? 2500 : 220);
   if (binance && binance.length >= 30) data = { candles: binance, source: 'canlı' };
   if (!data) {
     const yahoo = await fetchYahoo(def, tf, !!opts?.bypassBreaker, full);
     if (yahoo && yahoo.length >= 30) data = { candles: yahoo, source: 'canlı' };
   }
-  if (!data) data = { candles: generateCandles(def, tf, full ? 800 : 220), source: 'simüle' };
+  if (!data) data = { candles: generateCandles(def, tf, full ? 2000 : 220), source: 'simüle' };
   candleCache.set(key, { at: Date.now(), data });
   return data;
 }
