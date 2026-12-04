@@ -16,11 +16,46 @@ import NewsHub, { NewsCard } from './components/NewsHub';
 import Tour, { hasSeenTour } from './components/Tour';
 import CryptoPulse from './components/CryptoPulse';
 import { computeMarketConfidence, type BreadthRow } from './lib/fearGreed';
+import { ALERT_KIND_LABEL, evaluateAlerts, loadAlerts, notifyBrowserAlert, saveAlerts, type AlertKind, type PriceAlert } from './lib/alerts';
+import { loadPortfolio, savePortfolio, type PortfolioPosition } from './lib/portfolio';
 
 type Tab = 'home' | 'hisse' | 'kripto' | 'forex' | 'emtia' | 'endeks' | 'signals' | 'ai' | 'news' | 'watch';
 type MarketTab = 'hisse' | 'kripto' | 'forex' | 'emtia' | 'endeks';
+type ScreenerFilter = 'tümü' | 'strongBuy' | 'strongSell' | 'rsiLow' | 'rsiHigh' | 'highVol' | 'strongTrend';
+type WatchSubTab = 'watch' | 'portfolio' | 'alerts';
 
 const LS_KEY = 'stockai-watchlist';
+const LS_THEME = 'stockai-theme';
+
+function loadTheme(): 'light' | 'dark' {
+  try {
+    const saved = localStorage.getItem(LS_THEME);
+    if (saved === 'dark' || saved === 'light') return saved;
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches) return 'dark';
+  } catch { /* ignore */ }
+  return 'light';
+}
+
+const SCREENER_FILTERS: { id: ScreenerFilter; label: string }[] = [
+  { id: 'tümü', label: 'Tüm Stratejiler' },
+  { id: 'strongBuy', label: 'Güçlü Al' },
+  { id: 'strongSell', label: 'Güçlü Sat' },
+  { id: 'rsiLow', label: 'RSI < 35 (Dip)' },
+  { id: 'rsiHigh', label: 'RSI > 70 (Tepe)' },
+  { id: 'highVol', label: 'Hacim > 1.5x' },
+  { id: 'strongTrend', label: 'Güçlü Trend (ADX > 25)' },
+];
+
+function matchesScreener(r: { signal: SignalResult; rsi: number | null; adx: number | null; volumeRatio: number | null }, f: ScreenerFilter): boolean {
+  if (f === 'tümü') return true;
+  if (f === 'strongBuy') return r.signal.action === 'GÜÇLÜ AL';
+  if (f === 'strongSell') return r.signal.action === 'GÜÇLÜ SAT';
+  if (f === 'rsiLow') return r.rsi !== null && r.rsi < 35;
+  if (f === 'rsiHigh') return r.rsi !== null && r.rsi > 70;
+  if (f === 'highVol') return r.volumeRatio !== null && r.volumeRatio >= 1.5;
+  if (f === 'strongTrend') return r.adx !== null && r.adx >= 25;
+  return true;
+}
 
 function loadWatch(): string[] {
   try { return JSON.parse(localStorage.getItem(LS_KEY) || '["BTC/USDT","XAU/USD","THYAO"]'); } catch { return ['BTC/USDT', 'XAU/USD', 'THYAO']; }
@@ -119,6 +154,12 @@ export default function App() {
   const [scan, setScan] = useState<ScanRow[]>(() => buildBaselineScan('1h'));
   const [scanning, setScanning] = useState(false);
   const [watch, setWatch] = useState<string[]>(loadWatch);
+  const [theme, setTheme] = useState<'light' | 'dark'>(loadTheme);
+  const [alerts, setAlerts] = useState<PriceAlert[]>(loadAlerts);
+  const [alertToast, setAlertToast] = useState<PriceAlert | null>(null);
+  const [portfolio, setPortfolio] = useState<PortfolioPosition[]>(loadPortfolio);
+  const [watchSubTab, setWatchSubTab] = useState<WatchSubTab>('watch');
+  const [screener, setScreener] = useState<ScreenerFilter>('tümü');
   const [show, setShow] = useState<OverlayVisibility>({ ema: true, bb: true, vwap: false, ichimoku: false, sar: false });
   const [assetFilter, setAssetFilter] = useState<'tümü' | AssetClass>('tümü');
   const [signalFilter, setSignalFilter] = useState<'tümü' | 'AL' | 'SAT'>('tümü');
@@ -138,6 +179,24 @@ export default function App() {
   const def = SYMBOLS.find((s) => s.symbol === symbol) || SYMBOLS[0];
 
   useEffect(() => { localStorage.setItem(LS_KEY, JSON.stringify(watch)); }, [watch]);
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try { localStorage.setItem(LS_THEME, theme); } catch { /* ignore */ }
+  }, [theme]);
+  useEffect(() => { saveAlerts(alerts); }, [alerts]);
+  useEffect(() => { savePortfolio(portfolio); }, [portfolio]);
+
+  // Tarama güncellendikçe aktif alarmları kontrol et
+  useEffect(() => {
+    if (!alerts.some((a) => a.active)) return;
+    const evalRows = scan.map((r) => ({ symbol: r.def.symbol, price: r.signal.price, rsi: r.rsi, action: r.signal.action }));
+    const { updated, newlyTriggered } = evaluateAlerts(evalRows, alerts);
+    if (newlyTriggered.length > 0) {
+      setAlerts(updated);
+      setAlertToast(newlyTriggered[0]);
+      newlyTriggered.forEach(notifyBrowserAlert);
+    }
+  }, [scan]);
 
   useEffect(() => {
     if (!detailOpen) return;
@@ -256,8 +315,9 @@ export default function App() {
     if (assetFilter !== 'tümü') rows = rows.filter((r) => r.def.asset === assetFilter);
     if (signalFilter === 'AL') rows = rows.filter((r) => r.signal.action.includes('AL'));
     if (signalFilter === 'SAT') rows = rows.filter((r) => r.signal.action.includes('SAT'));
+    if (screener !== 'tümü') rows = rows.filter((r) => matchesScreener(r, screener));
     return [...rows].sort((a, b) => Math.abs(b.signal.score) - Math.abs(a.signal.score));
-  }, [scan, assetFilter, signalFilter]);
+  }, [scan, assetFilter, signalFilter, screener]);
 
   const ranked = useMemo(
     () => scan
@@ -299,16 +359,32 @@ export default function App() {
     setTab(next);
     setMarketFilter('tümü');
     setMarketQuery('');
+    setScreener('tümü');
   };
   const openSymbol = (s: string) => { setSymbol(s); setDetailOpen(true); };
   const toggleWatch = (s: string) => setWatch((w) => (w.includes(s) ? w.filter((x) => x !== s) : [...w, s]));
   const toggleShow = (k: keyof OverlayVisibility) => setShow((s) => ({ ...s, [k]: !s[k] }));
   const openAIReport = () => { setDetailOpen(false); switchTab('ai'); };
+  const addAlert = (kind: AlertKind, targetValue?: number) => {
+    setAlerts((prev) => [
+      { id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, symbol, kind, targetValue, active: true, createdAt: Date.now() },
+      ...prev,
+    ]);
+  };
+  const removeAlert = (id: string) => setAlerts((prev) => prev.filter((a) => a.id !== id));
+  const addPosition = (qty: number, entryPrice: number, stopLoss: number, takeProfit: number, side: 'LONG' | 'SHORT') => {
+    setPortfolio((prev) => [
+      { id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, symbol, currency: def.currency, side, qty, entryPrice, stopLoss, takeProfit, createdAt: Date.now() },
+      ...prev,
+    ]);
+  };
+  const removePosition = (id: string) => setPortfolio((prev) => prev.filter((p) => p.id !== id));
 
   const detailProps = {
     symbol, onSymbolChange: setSymbol, tf, onTfChange: setTf,
     candles, source, loading, def, signal, ind, ai,
     show, onToggleShow: toggleShow, watch, onToggleWatch: toggleWatch, onOpenAIReport: openAIReport,
+    theme, alerts, onAddAlert: addAlert, onAddPosition: addPosition,
   };
 
   const fmt = (n: number | null, d = 2) => (n === null || n === undefined ? '—' : n.toLocaleString('tr-TR', { minimumFractionDigits: d, maximumFractionDigits: d }));
@@ -331,6 +407,7 @@ export default function App() {
 
     let rows = allCatRows;
     if (mFilters.length && marketFilter !== 'tümü') rows = rows.filter((r) => r.def.exchange === marketFilter);
+    if (screener !== 'tümü') rows = rows.filter((r) => matchesScreener(r, screener));
     const q = marketQuery.trim().toLocaleLowerCase('tr');
     if (q) {
       rows = rows.filter((r) =>
@@ -376,9 +453,14 @@ export default function App() {
             })}
           </div>
         )}
-        <div className="tf-row" style={{ marginTop: 4 }}>
+        <div className="tf-row chip-scroll" style={{ marginTop: 4 }}>
           {TIMEFRAMES.map((t) => (
             <button key={t.id} className={tf === t.id ? 'chip active' : 'chip'} onClick={() => setTf(t.id)}>{t.label}</button>
+          ))}
+        </div>
+        <div className="tf-row chip-scroll" aria-label="Strateji tarayıcı filtresi">
+          {SCREENER_FILTERS.map((f) => (
+            <button key={f.id} className={screener === f.id ? 'chip active' : 'chip'} onClick={() => setScreener(f.id)}>{f.label}</button>
           ))}
         </div>
         <div className="market-tools">
@@ -446,10 +528,32 @@ export default function App() {
         </div>
         <div className="top-actions">
           <span className="badge"><i className={source === 'canlı' ? 'live-dot' : 'live-dot sim'} aria-hidden="true" />{source === 'canlı' ? 'Canlı veri' : 'Simüle veri'} · {tf}</span>
+          <button
+            className="icon-btn"
+            onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+            title={theme === 'dark' ? 'Açık tema' : 'Koyu tema'}
+            aria-label={theme === 'dark' ? 'Açık temaya geç' : 'Koyu temaya geç'}
+          >
+            {theme === 'dark' ? (
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+            ) : (
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round"><path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z"/></svg>
+            )}
+          </button>
           <button className="icon-btn" onClick={runScan} title="Yenile" aria-label="Verileri yenile">↻</button>
           <button className="icon-btn" onClick={() => setShowTour(true)} title="Nasıl kullanılır?" aria-label="Nasıl kullanılır?">?</button>
         </div>
       </header>
+
+      {alertToast && (
+        <div className="alert-toast" role="status">
+          <button className="alert-toast-main" onClick={() => { openSymbol(alertToast.symbol); setAlertToast(null); }}>
+            <strong>🔔 Alarm Tetiklendi: {alertToast.symbol}</strong>
+            <span>{ALERT_KIND_LABEL[alertToast.kind]} {alertToast.triggeredPrice ? `• Fiyat ${fmtPrice(alertToast.triggeredPrice)}` : ''}</span>
+          </button>
+          <button className="icon-btn" onClick={() => setAlertToast(null)} aria-label="Kapat">✕</button>
+        </div>
+      )}
 
       <main className="content">
         {/* Üstte arama */}
@@ -725,6 +829,11 @@ export default function App() {
                 <button key={a} className={signalFilter === a ? 'chip active' : 'chip'} onClick={() => setSignalFilter(a)}>{a === 'tümü' ? 'Tümü' : a + ' sinyalleri'}</button>
               ))}
             </div>
+            <div className="tf-row chip-scroll" aria-label="Strateji tarayıcı filtresi">
+              {SCREENER_FILTERS.map((f) => (
+                <button key={f.id} className={screener === f.id ? 'chip active' : 'chip'} onClick={() => setScreener(f.id)}>{f.label}</button>
+              ))}
+            </div>
             <div className="list">
               {filteredScan.map((r) => (
                 <button key={r.def.symbol} className="row" onClick={() => openSymbol(r.def.symbol)}>
@@ -800,28 +909,99 @@ export default function App() {
 
         {tab === 'watch' && (
           <>
-            <h1 className="page-title">İzleme Listem</h1>
-            <p className="page-hint">Takip ettiğiniz semboller burada. Bir satıra dokunun → detay sayfası; ✕ ile listeden çıkarın.</p>
-            {watch.length === 0 && <p className="muted">Henüz sembol eklemediniz. Detay sayfasındaki ☆ simgesine dokunun.</p>}
-            <div className="list">
-              {watch.map((s) => {
-                const r = scan.find((x) => x.def.symbol === s);
-                return (
-                  <div key={s} className="row static">
-                    <button className="row-main" onClick={() => openSymbol(s)}>
-                      <strong>{s}</strong>
-                      <span className="muted">{r ? `${r.def.name} • ${fmtPrice(r.signal.price)} ${r.def.currency}` : ''}</span>
-                    </button>
-                    <div className="row-tags">
-                      {!isMarketOpen(SYMBOLS.find((x) => x.symbol === s) || def, now) && <span className="pill sm closed-pill">Kapalı</span>}
-                      {r && <RatingPill value={computeRating(r.signal).value} />}
-                      {r && <span className="pill sm" style={{ color: actionColor(r.signal.action) }}>{r.signal.action}</span>}
-                    </div>
-                    <button className="icon-btn" onClick={() => toggleWatch(s)}>✕</button>
-                  </div>
-                );
-              })}
+            <h1 className="page-title">İzleme, Portföy & Alarmlar</h1>
+            <p className="page-hint">Takip listesi, sanal portföy kâr/zarar durumu ve kurduğunuz fiyat/sinyal alarmları tek sekmede.</p>
+            <div className="segmented-tabs" role="tablist" aria-label="İzleme ve portföy alt sekmeleri">
+              <button role="tab" aria-selected={watchSubTab === 'watch'} className={watchSubTab === 'watch' ? 'seg-btn active' : 'seg-btn'} onClick={() => setWatchSubTab('watch')}>
+                İzleme ({watch.length})
+              </button>
+              <button role="tab" aria-selected={watchSubTab === 'portfolio'} className={watchSubTab === 'portfolio' ? 'seg-btn active' : 'seg-btn'} onClick={() => setWatchSubTab('portfolio')}>
+                Sanal Portföy ({portfolio.length})
+              </button>
+              <button role="tab" aria-selected={watchSubTab === 'alerts'} className={watchSubTab === 'alerts' ? 'seg-btn active' : 'seg-btn'} onClick={() => setWatchSubTab('alerts')}>
+                Alarmlar ({alerts.filter((a) => a.active).length})
+              </button>
             </div>
+
+            {watchSubTab === 'watch' && (
+              <>
+                {watch.length === 0 && <p className="muted">Henüz sembol eklemediniz. Detay sayfasındaki ☆ simgesine dokunun.</p>}
+                <div className="list">
+                  {watch.map((s) => {
+                    const r = scan.find((x) => x.def.symbol === s);
+                    return (
+                      <div key={s} className="row static">
+                        <button className="row-main" onClick={() => openSymbol(s)}>
+                          <strong>{s}</strong>
+                          <span className="muted">{r ? `${r.def.name} • ${fmtPrice(r.signal.price)} ${r.def.currency}` : ''}</span>
+                        </button>
+                        <div className="row-tags">
+                          {!isMarketOpen(SYMBOLS.find((x) => x.symbol === s) || def, now) && <span className="pill sm closed-pill">Kapalı</span>}
+                          {r && <RatingPill value={computeRating(r.signal).value} />}
+                          {r && <span className="pill sm" style={{ color: actionColor(r.signal.action) }}>{r.signal.action}</span>}
+                        </div>
+                        <button className="icon-btn" onClick={() => toggleWatch(s)} aria-label="Listeden çıkar">✕</button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+
+            {watchSubTab === 'portfolio' && (
+              <>
+                {portfolio.length === 0 && (
+                  <p className="muted">Henüz sanal pozisyon yok. Herhangi bir sembolün detay sayfasında “Pozisyon & Risk Hesaplayıcı” üzerinden pozisyon ekleyebilirsiniz.</p>
+                )}
+                <div className="list">
+                  {portfolio.map((p) => {
+                    const r = scan.find((x) => x.def.symbol === p.symbol);
+                    const curPrice = r?.signal.price ?? p.entryPrice;
+                    const diff = p.side === 'LONG' ? curPrice - p.entryPrice : p.entryPrice - curPrice;
+                    const pnl = diff * p.qty;
+                    const pnlPct = p.entryPrice > 0 ? (diff / p.entryPrice) * 100 : 0;
+                    return (
+                      <div key={p.id} className="row static">
+                        <button className="row-main" onClick={() => openSymbol(p.symbol)}>
+                          <strong>{p.symbol} <em className={`side-badge ${p.side.toLowerCase()}`}>{p.side}</em></strong>
+                          <span className="muted">{p.qty} adet · Giriş {fmtPrice(p.entryPrice)} · Güncel {fmtPrice(curPrice)} {p.currency}</span>
+                        </button>
+                        <div className="row-tags">
+                          <span className={`pill sm mono ${pnl >= 0 ? 'up' : 'down'}`}>
+                            {pnl >= 0 ? '+' : '−'}{fmtPrice(Math.abs(pnl))} ({pnlPct >= 0 ? '+' : ''}{fmt(pnlPct)}%)
+                          </span>
+                        </div>
+                        <button className="icon-btn" onClick={() => removePosition(p.id)} aria-label="Pozisyonu kapat">✕</button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+
+            {watchSubTab === 'alerts' && (
+              <>
+                {alerts.length === 0 && (
+                  <p className="muted">Henüz alarm yok. Herhangi bir sembolün detay sayfasında 🔔 simgesine dokunarak fiyat veya RSI/sinyal alarmı kurabilirsiniz.</p>
+                )}
+                <div className="list">
+                  {alerts.map((a) => (
+                    <div key={a.id} className="row static">
+                      <button className="row-main" onClick={() => openSymbol(a.symbol)}>
+                        <strong>{a.symbol} {!a.active && <em className="closed-inline">TETİKLENDİ</em>}</strong>
+                        <span className="muted">
+                          {ALERT_KIND_LABEL[a.kind]}
+                          {a.targetValue !== undefined ? ` (${fmtPrice(a.targetValue)})` : ''}
+                          {a.triggeredPrice !== undefined ? ` · Tetik fiyatı: ${fmtPrice(a.triggeredPrice)}` : ''}
+                        </span>
+                      </button>
+                      <span className={`pill sm ${a.active ? 'up' : ''}`}>{a.active ? 'Aktif' : 'Tamamlandı'}</span>
+                      <button className="icon-btn" onClick={() => removeAlert(a.id)} aria-label="Alarmı sil">✕</button>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
           </>
         )}
 
