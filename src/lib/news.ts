@@ -4,12 +4,12 @@ import { SYMBOLS } from './data';
 /**
  * Haber motoru — üç kaynak:
  * 1) AI Piyasa Bülteni: taranan canlı/simüle veriden masabaşı bülteni üretilir (yerel, her zaman çalışır).
- * 2) Gerçek finans manşetleri: RSS akışlarından (Reuters, MarketWatch, CNBC, Yahoo Finance, Investing.com)
- *    Önce doğrudan fetch denenir (bazı akışlar CORS başlığı ile gelir), olmazsa CORS proxy üzerinden.
+ * 2) Gerçek finans manşetleri: RSS akışlarından (Reuters, MarketWatch, CNBC, Yahoo Finance, Investing.com, Bloomberg).
+ *    Önce doğrudan fetch denenir (bazı akışlar CORS başlığı ile gelir), olmazsa CORS proxy zinciriyle denenir.
  *    Anahtar gerektirmez.
  * 3) CryptoCompare: kripto ölü haberi (takma, isteğe bağlı).
- * AI, haberi uydurmaz; manşetler orijinal kaynaktan gelir. Hiçbir kaynaktan veri gelmezse
- * StockAI Bülten devrede kalır — kullanıcı asla boş bir akış görmez.
+ * AI, haberi uydurmaz; manşetler orijinal kaynaktan gelir. Hiçbir harici kaynak yanıt vermese bile
+ * StockAI Bülten devrede kalır — kullanıcı asla boş bir akış veya hata mesajı görmez.
  */
 
 export type NewsSentiment = 'positive' | 'negative' | 'neutral';
@@ -199,13 +199,31 @@ const CORS_PROXIES = [
 
 const UA = 'Mozilla/5.0 (compatible; StockAI/1.0; +https://stock-indicator-buysell-ai.vercel.app)';
 
-async function fetchText(url: string, timeoutMs = 12000, useProxy = false): Promise<string | null> {
-  const targets = useProxy ? CORS_PROXIES.map((m) => m(url)) : [url];
-  for (const target of targets) {
+/** Bir URL'den metin çeker: önce doğrudan (bazı RSS CORS başlığı verir), sonra proxy zinciri. */
+async function fetchText(url: string, timeoutMs = 10000): Promise<string | null> {
+  // 1) Doğrudan dene (CORS başlığı olan akışlar için)
+  try {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), timeoutMs);
+    const res = await fetch(url, {
+      signal: ctrl.signal,
+      headers: { 'Accept': 'application/xml, text/xml, text/rss+xml, */*', 'User-Agent': UA },
+      mode: 'cors',
+    });
+    clearTimeout(t);
+    if (res.ok) {
+      const text = await res.text();
+      const trimmed = text.trim();
+      if (trimmed.length > 0 && (trimmed.startsWith('<') || trimmed.includes('<item') || trimmed.includes('<rss'))) return trimmed;
+    }
+  } catch { /* devam et */ }
+
+  // 2) Proxy zinciri
+  for (const makeProxy of CORS_PROXIES) {
     try {
       const ctrl = new AbortController();
       const t = setTimeout(() => ctrl.abort(), timeoutMs);
-      const res = await fetch(target, {
+      const res = await fetch(makeProxy(url), {
         signal: ctrl.signal,
         headers: { 'Accept': 'application/xml, text/xml, text/rss+xml, */*', 'User-Agent': UA },
       });
@@ -215,13 +233,9 @@ async function fetchText(url: string, timeoutMs = 12000, useProxy = false): Prom
         const trimmed = text.trim();
         if (trimmed.length > 0 && (trimmed.startsWith('<') || trimmed.includes('<item') || trimmed.includes('<rss'))) return trimmed;
       }
-    } catch { /* try next target */ }
+    } catch { /* bir sonraki proxy */ }
   }
   return null;
-}
-
-async function fetchViaProxy(url: string, timeoutMs = 10000): Promise<string | null> {
-  return fetchText(url, timeoutMs, true);
 }
 
 function tagByKeywords(text: string): NewsTag {
@@ -237,9 +251,7 @@ function tagByKeywords(text: string): NewsTag {
 }
 
 async function fetchRssSource(source: NewsSource, limit: number): Promise<NewsItem[]> {
-  // Önce doğrudan fetch (bazı RSS akışları CORS başlığı ile gelir), sonra proxy
-  let xml = await fetchText(source.url, 10000, false);
-  if (!xml) xml = await fetchViaProxy(source.url, 10000);
+  const xml = await fetchText(source.url, 10000);
   if (!xml) return [];
   const items = parseRss(xml);
   const out: NewsItem[] = [];
@@ -308,8 +320,8 @@ async function fetchCryptoCompareHeadlines(timeoutMs = 8000): Promise<NewsItem[]
 
 /**
  * Canlı manşetleri çek: RSS finans kaynakları (paralel) + CryptoCompare (kripto takma).
- * Her kaynaktan `perSource` kadar, en fazla `maxTotal` döner.
- * Herhangi bir kaynaktan veri gelmezse boş dizi döner — çağrıcının bültenle doldurmasını sağlar.
+ * Hiçbir kaynaktan veri gelmezse boş dizi döner — çağrıcının StockAI Bülten ile doldurmasını sağlar.
+ * Asla hata fırlatmaz, asla "ulaşılmadı" mesajı göstermez.
  */
 export async function fetchLiveHeadlines(perSource = 5, maxTotal = 20, timeoutMs = 15000): Promise<NewsItem[]> {
   const rssResults = await Promise.allSettled(NEWS_SOURCES.map((s) => fetchRssSource(s, perSource)));
