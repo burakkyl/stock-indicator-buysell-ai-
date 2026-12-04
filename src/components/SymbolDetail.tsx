@@ -5,29 +5,31 @@ import { computeRating } from '../lib/rating';
 import { cachedTfVerdicts, verdictClass, type TfVerdict } from '../lib/multiTf';
 import { marketStatus } from '../lib/marketHours';
 import { generateSignal } from '../lib/signals';
+import { fetchFundamentals, fmtMarketCap, type StockFundamentals } from '../lib/fundamentals';
+import { calcPositionSizing } from '../lib/portfolio';
+import { ALERT_KIND_LABEL, type AlertKind, type PriceAlert } from '../lib/alerts';
 import CandleChart from './CandleChart';
 import RatingGauge from './RatingGauge';
 
 /**
  * Sembol detay sayfası — trader'ın "kokpit"i:
- *  • vade çipleri AL/SAT skoruna göre yeşil/kırmızı boyanır (6 vade aynı anda görünür)
- *  • kompakt komut paneli (fiyat + sinyal + güven + oy barı)
- *  • kadran ve SL/TP yan yana, her şey tek bakışta
- *  • indikatörler & oylar daraltılabilir (sayfa uzamasın)
+ *  • vade çipleri AL/SAT skoruna göre yeşil/kırmızı boyanır
+ *  • kompakt komut paneli + kadran + SL/TP
+ *  • grafik karşılaştırma (opsiyonel ikinci sembol % getirisi)
+ *  • alarm kurma, pozisyon/risk hesaplayıcı ve hisse temel analizi (katlanır/sade)
  */
 
 function actionColor(a: string) {
-  if (a.includes('GÜÇLÜ AL')) return '#0f7a4d';
+  if (a.includes('GÜÇLÜ AL')) return 'var(--up)';
   if (a === 'AL') return '#128a5c';
-  if (a.includes('GÜÇLÜ SAT')) return '#b4233a';
+  if (a.includes('GÜÇLÜ SAT')) return 'var(--down)';
   if (a === 'SAT') return '#c94a5e';
-  return '#64748b';
+  return 'var(--muted)';
 }
 
 const fmt = (n: number | null, d = 2) =>
   n === null || n === undefined ? '—' : n.toLocaleString('tr-TR', { minimumFractionDigits: d, maximumFractionDigits: d });
 
-/* ===== İndikatör kataloğu — adı + değeri + tek cümlelik açıklaması ===== */
 type IndicatorGroup = 'Trend' | 'Momentum' | 'Volatilite & Seviyeler' | 'Hacim';
 interface IndicatorDef { key: string; label: string; group: IndicatorGroup; desc: string; get: (i: IndicatorSnapshot) => string }
 
@@ -69,6 +71,8 @@ const INDICATOR_GROUPS: IndicatorGroup[] = ['Trend', 'Momentum', 'Volatilite & S
 const DEFAULT_HIDDEN = ['ema200', 'sma50', 'ichimokuT', 'ichimokuK', 'sar', 'cci', 'williamsR', 'roc', 'momentum', 'mfi', 'keltnerUpper', 'keltnerLower', 'donchianUpper', 'donchianLower', 'obvTrend'];
 const LS_HIDDEN_KEY = 'stockai-hidden-indicators';
 
+const COMPARE_SUGGESTIONS = ['XU100', 'SPX', 'DAX', 'BTC/USDT', 'XAU/USD', 'USD/TRY', 'EUR/USD'];
+
 function loadHidden(): Set<string> {
   try {
     const raw = localStorage.getItem(LS_HIDDEN_KEY);
@@ -104,11 +108,16 @@ interface Props {
   watch: string[];
   onToggleWatch: (s: string) => void;
   onOpenAIReport: () => void;
+  theme: 'light' | 'dark';
+  alerts: PriceAlert[];
+  onAddAlert: (kind: AlertKind, targetValue?: number) => void;
+  onAddPosition: (qty: number, entryPrice: number, stopLoss: number, takeProfit: number, side: 'LONG' | 'SHORT') => void;
 }
 
 export default function SymbolDetail({
   symbol, onSymbolChange, tf, onTfChange, candles, source, loading, def,
   signal, ind, ai, show, onToggleShow, watch, onToggleWatch, onOpenAIReport,
+  theme, alerts, onAddAlert, onAddPosition,
 }: Props) {
   const rating = signal ? computeRating(signal) : null;
   const [showAllIndicators, setShowAllIndicators] = useState(true);
@@ -116,11 +125,63 @@ export default function SymbolDetail({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [hidden, setHidden] = useState<Set<string>>(() => loadHidden());
   const [now, setNow] = useState(() => new Date());
+
+  // #2 Alarm drawer
+  const [alertOpen, setAlertOpen] = useState(false);
+  const [alertKind, setAlertKind] = useState<AlertKind>('priceAbove');
+  const [alertTarget, setAlertTarget] = useState('');
+  const [alertSavedNote, setAlertSavedNote] = useState('');
+
+  // #5 Risk & Pozisyon hesaplayıcı
+  const [balanceInput, setBalanceInput] = useState('100000');
+  const [riskPctInput, setRiskPctInput] = useState('2');
+  const [posSavedNote, setPosSavedNote] = useState('');
+
+  // #6 Temel Analiz (hisse)
+  const [fundamentals, setFundamentals] = useState<StockFundamentals | null>(null);
+
+  // #10 Grafik karşılaştırma
+  const [compareSym, setCompareSym] = useState<string>('');
+  const [compareCandles, setCompareCandles] = useState<Candle[] | null>(null);
+
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 30000); return () => clearInterval(t); }, []);
   useEffect(() => { try { localStorage.setItem(LS_HIDDEN_KEY, JSON.stringify([...hidden])); } catch { /* ignore */ } }, [hidden]);
   const mStatus = useMemo(() => marketStatus(def, now), [def, now]);
 
-  // 6 vade için AL/SAT hakemleri: önce önbellekten anında, kriptolarda canlıyla güncellenir
+  // Reset compare & alert defaults on symbol switch
+  useEffect(() => {
+    setAlertOpen(false);
+    setAlertSavedNote('');
+    setPosSavedNote('');
+    setFundamentals(null);
+    if (signal) setAlertTarget(String(Number((signal.price * 1.03).toFixed(signal.price < 1 ? 4 : 2))));
+  }, [symbol]);
+
+  useEffect(() => {
+    if (signal && !alertTarget) {
+      setAlertTarget(String(Number((signal.price * 1.03).toFixed(signal.price < 1 ? 4 : 2))));
+    }
+  }, [signal?.price]);
+
+  // #6 Temel analiz yükle (sadece hisse)
+  useEffect(() => {
+    if (def.asset !== 'hisse') { setFundamentals(null); return; }
+    let alive = true;
+    fetchFundamentals(def, candles).then((f) => { if (alive) setFundamentals(f); });
+    return () => { alive = false; };
+  }, [def, candles.length]);
+
+  // #10 Karşılaştırma sembolü mumlarını yükle
+  useEffect(() => {
+    if (!compareSym || compareSym === symbol) { setCompareCandles(null); return; }
+    const cmpDef = SYMBOLS.find((x) => x.symbol === compareSym);
+    if (!cmpDef) { setCompareCandles(null); return; }
+    let alive = true;
+    loadCandles(cmpDef, tf).then(({ candles: c }) => { if (alive) setCompareCandles(c); });
+    return () => { alive = false; };
+  }, [compareSym, tf, symbol]);
+
+  // 6 vade için AL/SAT hakemleri
   const [verdicts, setVerdicts] = useState<TfVerdict[]>(() => cachedTfVerdicts(def));
   useEffect(() => { setVerdicts(cachedTfVerdicts(def)); }, [def.symbol]);
   useEffect(() => {
@@ -156,30 +217,96 @@ export default function SymbolDetail({
   const bearPct = signal && signal.votes.length ? Math.round((signal.bearVotes / signal.votes.length) * 100) : 0;
   const flatPct = Math.max(0, 100 - bullPct - bearPct);
 
+  const activeAlertsCount = alerts.filter((a) => a.symbol === symbol && a.active).length;
+
+  const sizing = useMemo(() => {
+    if (!signal) return null;
+    const bal = parseFloat(balanceInput.replace(',', '.')) || 0;
+    const rp = parseFloat(riskPctInput.replace(',', '.')) || 2;
+    return calcPositionSizing(bal, rp, signal.price, signal.stopLoss, signal.takeProfit);
+  }, [balanceInput, riskPctInput, signal]);
+
+  const handleSaveAlert = () => {
+    const needsValue = alertKind === 'priceAbove' || alertKind === 'priceBelow';
+    const val = needsValue ? parseFloat(alertTarget.replace(',', '.')) : undefined;
+    if (needsValue && (!val || !Number.isFinite(val) || val <= 0)) return;
+    if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+      Notification.requestPermission().catch(() => {});
+    }
+    onAddAlert(alertKind, val);
+    setAlertSavedNote('Alarm kaydedildi');
+    setTimeout(() => setAlertSavedNote(''), 2500);
+  };
+
+  const handleAddPosition = () => {
+    if (!signal || !sizing || sizing.qty <= 0) return;
+    const side = signal.action.includes('SAT') ? 'SHORT' : 'LONG';
+    onAddPosition(sizing.qty, signal.price, signal.stopLoss, signal.takeProfit, side);
+    setPosSavedNote('Sanal portföye eklendi');
+    setTimeout(() => setPosSavedNote(''), 2500);
+  };
+
+  const rangePos = useMemo(() => {
+    if (!fundamentals?.week52Low || !fundamentals?.week52High || !signal) return null;
+    const span = fundamentals.week52High - fundamentals.week52Low;
+    if (span <= 0) return null;
+    return Math.max(0, Math.min(100, ((signal.price - fundamentals.week52Low) / span) * 100));
+  }, [fundamentals, signal]);
+
   return (
     <div className="symbol-detail">
-      {/* Piyasa kapalıysa net uyarı */}
       {!mStatus.open && (
         <div className="market-closed" role="status">
-          
           <div className="mc-body">
             <strong>Piyasa şu an kapalı{source === 'simüle' ? ' — gösterilen seri simüle' : ' — son kapanış verisi gösteriliyor'}</strong>
-            <small>{mStatus.note}. Sinyaller taze işlem verisine değil, kapatış verisine dayanır — seans açılınca yenileyin.</small>
+            <small>{mStatus.note}. Sinyaller taze işlem verisine değil, kapanış verisine dayanır — seans açılınca yenileyin.</small>
           </div>
         </div>
       )}
 
-      {/* Sembol seçici + izleme listesi */}
+      {/* Sembol seçici + izleme listesi + alarm */}
       <div className="picker">
         <select value={symbol} onChange={(e) => onSymbolChange(e.target.value)} aria-label="Sembol seç">
           {SYMBOLS.map((s) => <option key={s.symbol} value={s.symbol}>{s.symbol} — {s.name}</option>)}
         </select>
+        <button className="icon-btn" onClick={() => setAlertOpen((v) => !v)} title="Alarm kur" aria-label="Alarm kur">
+          {activeAlertsCount > 0 ? '🔔' : '🔕'}
+        </button>
         <button className="icon-btn" onClick={() => onToggleWatch(symbol)} title="İzleme listesi" aria-label="İzleme listesine ekle/çıkar">
           {watch.includes(symbol) ? '★' : '☆'}
         </button>
       </div>
 
-      {/* Vade çipleri — AL/SAT skoruna göre YEŞİL/KIRMIZI */}
+      {/* Kompakt alarm kurma çekmecesi */}
+      {alertOpen && (
+        <div className="inline-drawer fade-up" role="region" aria-label="Fiyat ve sinyal alarmı kur">
+          <div className="inline-drawer-head">
+            <strong>{symbol} için Alarm Kur</strong>
+            {activeAlertsCount > 0 && <span className="pill sm">{activeAlertsCount} aktif</span>}
+          </div>
+          <div className="inline-drawer-row">
+            <select value={alertKind} onChange={(e) => setAlertKind(e.target.value as AlertKind)} aria-label="Alarm koşulu">
+              {(Object.keys(ALERT_KIND_LABEL) as AlertKind[]).map((k) => (
+                <option key={k} value={k}>{ALERT_KIND_LABEL[k]}</option>
+              ))}
+            </select>
+            {(alertKind === 'priceAbove' || alertKind === 'priceBelow') && (
+              <input
+                type="number"
+                step="any"
+                value={alertTarget}
+                onChange={(e) => setAlertTarget(e.target.value)}
+                placeholder="Hedef fiyat"
+                aria-label="Hedef fiyat"
+              />
+            )}
+            <button className="mini-btn primary" onClick={handleSaveAlert}>Alarm Ekle</button>
+          </div>
+          {alertSavedNote && <small className="up" style={{ fontWeight: 700 }}>{alertSavedNote} ✓</small>}
+        </div>
+      )}
+
+      {/* Vade çipleri */}
       <div className="tf-row" role="tablist" aria-label="Zaman dilimi — rengi vade sinyalini gösterir">
         {TIMEFRAMES.map((t) => {
           const v = verdictMap.get(t.id);
@@ -200,19 +327,30 @@ export default function SymbolDetail({
         })}
       </div>
 
-      {/* Grafik katmanları */}
+      {/* Grafik katmanları + Karşılaştır */}
       <div className="overlay-row">
         {(['ema', 'bb', 'vwap', 'ichimoku', 'sar'] as const).map((k) => (
           <label key={k} className="check">
-            <input type="checkbox" checked={show[k]} onChange={() => onToggleShow(k)} />
+            <input type="checkbox" checked={show[k]} onChange={() => onToggleShow(k)} disabled={Boolean(compareCandles)} />
             {k === 'ema' ? 'EMA' : k === 'bb' ? 'Bollinger' : k === 'vwap' ? 'VWAP' : k === 'ichimoku' ? 'Ichimoku' : 'SAR'}
           </label>
         ))}
+        <select
+          className="cmp-select"
+          value={compareSym}
+          onChange={(e) => setCompareSym(e.target.value)}
+          aria-label="Grafikte sembol karşılaştır"
+        >
+          <option value="">Karşılaştır: Yok</option>
+          {COMPARE_SUGGESTIONS.filter((s) => s !== symbol).map((s) => (
+            <option key={s} value={s}>vs {s}</option>
+          ))}
+        </select>
       </div>
 
       {loading || !signal || !ind || !rating ? <p className="muted">Grafik yükleniyor…</p> : (
         <>
-          {/* KOMPAKT KOMUT PANELİ — fiyat, sinyal, güven, oy barı tek bakışta */}
+          {/* KOMPAKT KOMUT PANELİ */}
           <div className="cmd-panel">
             <div className="cmd-top">
               <div className="cmd-left">
@@ -233,7 +371,7 @@ export default function SymbolDetail({
               <span>Trend <b>{signal.trend}</b></span>
               <span>Volatilite <b>{signal.volatilityRegime}</b></span>
             </div>
-            <div className="vote-bar" aria-label={`${signal.bullVotes} alış, ${signal.neutralVotes} nötr, ${signal.bearVotes} satış oyu`} title={`${signal.bullVotes} AL • ${signal.neutralVotes} NÖTR • ${signal.bearVotes} SAT`}>
+            <div className="vote-bar" aria-label={`${signal.bullVotes} alış, ${signal.neutralVotes} nötr, ${signal.bearVotes} satış oyu`}>
               <i className="vote-bull" style={{ width: `${bullPct}%` }} />
               <i className="vote-flat" style={{ width: `${flatPct}%` }} />
               <i className="vote-bear" style={{ width: `${bearPct}%` }} />
@@ -241,7 +379,7 @@ export default function SymbolDetail({
             </div>
           </div>
 
-          {/* Kadran + SL/TP YANYANA — her şey tek bakışta */}
+          {/* Kadran + SL/TP YANYANA */}
           <div className="duo-panel">
             <RatingGauge rating={rating.value} />
             <div className="sltp-col">
@@ -261,8 +399,78 @@ export default function SymbolDetail({
             </div>
           </div>
 
-          {/* Grafik */}
-          <CandleChart candles={candles} show={show} />
+          {/* Grafik (mumlar veya % karşılaştırma) */}
+          <CandleChart
+            candles={candles}
+            show={show}
+            theme={theme}
+            symbol={def.symbol}
+            compare={compareCandles ? { symbol: compareSym, candles: compareCandles } : null}
+          />
+
+          {/* #6 Temel Analiz Kartı (yalnızca hisse senetleri için, sade) */}
+          {def.asset === 'hisse' && fundamentals && (
+            <details className="tool-card" open>
+              <summary className="tool-summary">
+                <span>Temel Analiz Özeti</span>
+                <small className="muted">{fundamentals.source === 'canlı' ? 'Yahoo Finans' : 'Fiyat Aralığı'}</small>
+              </summary>
+              <div className="fund-grid">
+                <div className="fund-cell"><span>F/K (P/E)</span><strong className="mono">{fmt(fundamentals.pe)}</strong></div>
+                <div className="fund-cell"><span>PD/DD</span><strong className="mono">{fmt(fundamentals.pb)}</strong></div>
+                <div className="fund-cell"><span>Piyasa Değeri</span><strong className="mono">{fmtMarketCap(fundamentals.marketCap, fundamentals.currency)}</strong></div>
+                <div className="fund-cell"><span>Temettü</span><strong className="mono">{fundamentals.dividendYield !== null ? `%${fmt(fundamentals.dividendYield * 100)}` : '—'}</strong></div>
+                <div className="fund-cell"><span>Hedef Fiyat</span><strong className="mono">{fundamentals.targetPrice !== null ? fmtPrice(fundamentals.targetPrice) : '—'}</strong></div>
+                <div className="fund-cell"><span>Kâr Marjı</span><strong className="mono">{fundamentals.profitMargins !== null ? `%${fmt(fundamentals.profitMargins * 100)}` : '—'}</strong></div>
+                <div className="fund-cell"><span>ROE</span><strong className="mono">{fundamentals.roe !== null ? `%${fmt(fundamentals.roe * 100)}` : '—'}</strong></div>
+                <div className="fund-cell"><span>Bilanço</span><strong className="mono">{fundamentals.nextEarnings ?? '—'}</strong></div>
+              </div>
+              {fundamentals.week52Low !== null && fundamentals.week52High !== null && rangePos !== null && (
+                <div className="range52">
+                  <div className="range52-head">
+                    <span className="muted small">52H / Dönem Dip: <b className="mono">{fmtPrice(fundamentals.week52Low)}</b></span>
+                    <span className="muted small">Zirve: <b className="mono">{fmtPrice(fundamentals.week52High)}</b></span>
+                  </div>
+                  <div className="range52-track">
+                    <div className="range52-fill" style={{ width: `${rangePos}%` }} />
+                    <span className="range52-dot" style={{ left: `${rangePos}%` }} />
+                  </div>
+                </div>
+              )}
+            </details>
+          )}
+
+          {/* #5 Pozisyon Büyüklüğü & Risk Hesaplayıcı (katlanır, kalabalık yapmaz) */}
+          {sizing && (
+            <details className="tool-card">
+              <summary className="tool-summary">
+                <span>Pozisyon & Risk Hesaplayıcı</span>
+                <small className="muted">Lot / Risk:Ödül / Sanal Portföy</small>
+              </summary>
+              <div className="risk-inputs">
+                <label>
+                  <span>Bakiye ({def.currency})</span>
+                  <input type="number" min="0" value={balanceInput} onChange={(e) => setBalanceInput(e.target.value)} />
+                </label>
+                <label>
+                  <span>İşlem Riski (%)</span>
+                  <input type="number" min="0.1" max="25" step="0.5" value={riskPctInput} onChange={(e) => setRiskPctInput(e.target.value)} />
+                </label>
+              </div>
+              <div className="fund-grid">
+                <div className="fund-cell"><span>Önerilen Adet</span><strong className="mono">{sizing.qty}</strong></div>
+                <div className="fund-cell"><span>Pozisyon Tutarı</span><strong className="mono">{fmtPrice(sizing.positionValue)}</strong></div>
+                <div className="fund-cell"><span>Maks. Risk (SL)</span><strong className="mono down">−{fmtPrice(sizing.riskAmount)}</strong></div>
+                <div className="fund-cell"><span>Hedef Kâr (TP)</span><strong className="mono up">+{fmtPrice(sizing.potentialProfit)}</strong></div>
+              </div>
+              <div className="risk-actions">
+                <button className="mini-btn primary" onClick={handleAddPosition} disabled={sizing.qty <= 0}>
+                  + Sanal Portföye Ekle ({signal.action.includes('SAT') ? 'SHORT' : 'LONG'})
+                </button>
+                {posSavedNote && <small className="up" style={{ fontWeight: 700 }}>{posSavedNote} ✓</small>}
+              </div>
+            </details>
+          )}
 
           {/* AI yorumu (özet) */}
           {ai && (
@@ -289,7 +497,7 @@ export default function SymbolDetail({
             </div>
           )}
 
-          {/* İndikatör paneli — sade, gruplu, açıklamalı; yönetimi sizde */}
+          {/* İndikatör paneli */}
           <div className="ind-head">
             <button className="collapse-toggle" style={{ flex: 1, borderTop: '1px solid var(--border)' }} onClick={() => setShowAllIndicators((v) => !v)} aria-expanded={showAllIndicators}>
               <span className="section-title" style={{ margin: 0 }}>İndikatör Paneli <small>({visibleDefs.length}/{INDICATOR_DEFS.length} gösteriliyor)</small></span>
@@ -335,7 +543,7 @@ export default function SymbolDetail({
             );
           })}
 
-          {/* İndikatör oyları — daraltılabilir */}
+          {/* İndikatör oyları */}
           <button className="collapse-toggle" onClick={() => setShowAllVotes((v) => !v)} aria-expanded={showAllVotes}>
             <span className="section-title" style={{ margin: 0 }}>Al / Sat Oyları</span>
             <span className="chev">{showAllVotes ? '▴ Daralt' : `▾ Tümü (${signal.votes.length})`}</span>
@@ -344,7 +552,7 @@ export default function SymbolDetail({
             {visibleVotes.map((x) => (
               <div key={x.name} className="row static vote-row">
                 <div><strong>{x.name}</strong><span className="muted">{x.detail}</span></div>
-                <span className="pill sm" style={{ color: x.vote > 0 ? '#0f7a4d' : x.vote < 0 ? '#b4233a' : '#64748b' }}>
+                <span className="pill sm" style={{ color: x.vote > 0 ? 'var(--up)' : x.vote < 0 ? 'var(--down)' : 'var(--muted)' }}>
                   {x.vote > 0 ? '▲ AL' : x.vote < 0 ? '▼ SAT' : '— NÖTR'} (w {x.weight})
                 </span>
               </div>

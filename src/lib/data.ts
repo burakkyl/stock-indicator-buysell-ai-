@@ -602,6 +602,16 @@ const YAHOO_CFG: Record<Timeframe, { range: string; interval: string; agg4h?: bo
   '1D': { range: '2y', interval: '1d' },
 };
 
+async function fetchYahooProxy(ticker: string, range: string, interval: string, signal: AbortSignal) {
+  const res = await fetch(
+    `/api/quotes?symbol=${encodeURIComponent(ticker)}&range=${encodeURIComponent(range)}&interval=${encodeURIComponent(interval)}`,
+    { signal }
+  );
+  if (!res.ok) return null;
+  const json = await res.json();
+  return json?.chart?.result?.[0] ? json : null;
+}
+
 async function fetchYahooHost(host: string, ticker: string, range: string, interval: string, signal: AbortSignal) {
   const res = await fetch(
     `https://${host}/v8/finance/chart/${encodeURIComponent(ticker)}?range=${range}&interval=${interval}&events=history&includePrePost=false`,
@@ -620,11 +630,14 @@ async function fetchYahoo(def: SymbolDef, tf: Timeframe, bypassBreaker = false):
   const cfg = YAHOO_CFG[tf];
   try {
     const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), 3500);
+    const t = setTimeout(() => ctrl.abort(), 5000);
     let json: any = null;
-    for (const host of ['query1.finance.yahoo.com', 'query2.finance.yahoo.com']) {
-      try { json = await fetchYahooHost(host, def.yahoo, cfg.range, cfg.interval, ctrl.signal); } catch { json = null; }
-      if (json) break;
+    try { json = await fetchYahooProxy(def.yahoo, cfg.range, cfg.interval, ctrl.signal); } catch { json = null; }
+    if (!json) {
+      for (const host of ['query1.finance.yahoo.com', 'query2.finance.yahoo.com']) {
+        try { json = await fetchYahooHost(host, def.yahoo, cfg.range, cfg.interval, ctrl.signal); } catch { json = null; }
+        if (json) break;
+      }
     }
     clearTimeout(t);
     const r = json?.chart?.result?.[0];
