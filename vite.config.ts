@@ -2,6 +2,7 @@ import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import newsHandler from './api/news.js';
 import quotesHandler from './api/quotes.js';
+import translateHandler from './api/translate.js';
 
 function localApiPlugin(): Plugin {
   const middleware = async (req: any, res: any, next: () => void) => {
@@ -12,6 +13,10 @@ function localApiPlugin(): Plugin {
     }
     if (path === '/api/quotes') {
       await quotesHandler(req, res);
+      return;
+    }
+    if (path === '/api/translate') {
+      await translateHandler(req, res);
       return;
     }
     next();

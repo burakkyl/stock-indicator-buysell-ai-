@@ -568,14 +568,14 @@ export function generateCandles(def: SymbolDef, tf: Timeframe, count = 220): Can
   return candles.map((c) => ({ ...c, open: c.open * scale, high: c.high * scale, low: c.low * scale, close: c.close * scale }));
 }
 
-async function fetchBinance(def: SymbolDef, tf: Timeframe): Promise<Candle[] | null> {
+async function fetchBinance(def: SymbolDef, tf: Timeframe, limit = 220): Promise<Candle[] | null> {
   if (!def.binance) return null;
   const meta = TIMEFRAMES.find((t) => t.id === tf)!;
   try {
     const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), 5000);
+    const t = setTimeout(() => ctrl.abort(), 5500);
     const res = await fetch(
-      `https://api.binance.com/api/v3/klines?symbol=${def.binance}&interval=${meta.binance}&limit=220`,
+      `https://api.binance.com/api/v3/klines?symbol=${def.binance}&interval=${meta.binance}&limit=${limit}`,
       { signal: ctrl.signal }
     );
     clearTimeout(t);
@@ -602,6 +602,15 @@ const YAHOO_CFG: Record<Timeframe, { range: string; interval: string; agg4h?: bo
   '1D': { range: '2y', interval: '1d' },
 };
 
+const YAHOO_CFG_DEEP: Record<Timeframe, { range: string; interval: string; agg4h?: boolean }> = {
+  '1m': { range: '7d', interval: '1m' },
+  '5m': { range: '1mo', interval: '5m' },
+  '15m': { range: '1mo', interval: '15m' },
+  '1h': { range: '6mo', interval: '60m' },
+  '4h': { range: '1y', interval: '60m', agg4h: true },
+  '1D': { range: '5y', interval: '1d' },
+};
+
 async function fetchYahooProxy(ticker: string, range: string, interval: string, signal: AbortSignal) {
   const res = await fetch(
     `/api/quotes?symbol=${encodeURIComponent(ticker)}&range=${encodeURIComponent(range)}&interval=${encodeURIComponent(interval)}`,
@@ -624,13 +633,14 @@ async function fetchYahooHost(host: string, ticker: string, range: string, inter
 let yahooConsecutiveFails = 0;
 let yahooBlockedUntil = 0;
 
-async function fetchYahoo(def: SymbolDef, tf: Timeframe, bypassBreaker = false): Promise<Candle[] | null> {
+async function fetchYahoo(def: SymbolDef, tf: Timeframe, bypassBreaker = false, fullHistory = false): Promise<Candle[] | null> {
   if (!def.yahoo) return null;
   if (!bypassBreaker && Date.now() < yahooBlockedUntil) return null;
-  const cfg = YAHOO_CFG[tf];
+  const cfg = fullHistory ? YAHOO_CFG_DEEP[tf] : YAHOO_CFG[tf];
+  const maxBars = fullHistory ? 1500 : 220;
   try {
     const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), 5000);
+    const t = setTimeout(() => ctrl.abort(), fullHistory ? 7000 : 5000);
     let json: any = null;
     try { json = await fetchYahooProxy(def.yahoo, cfg.range, cfg.interval, ctrl.signal); } catch { json = null; }
     if (!json) {
@@ -674,7 +684,7 @@ async function fetchYahoo(def: SymbolDef, tf: Timeframe, bypassBreaker = false):
       }
       rows = out;
     }
-    return rows.length >= 30 ? rows.slice(-220) : null;
+    return rows.length >= 30 ? rows.slice(-maxBars) : null;
   } catch {
     if (!bypassBreaker) {
       yahooConsecutiveFails++;
@@ -690,19 +700,20 @@ export interface LoadedData { candles: Candle[]; source: 'canlı' | 'simüle'; }
 const candleCache = new Map<string, { at: number; data: LoadedData }>();
 const CACHE_TTL_MS = 90_000;
 
-export async function loadCandles(def: SymbolDef, tf: Timeframe, opts?: { bypassBreaker?: boolean }): Promise<LoadedData> {
-  const key = `${def.symbol}:${tf}`;
+export async function loadCandles(def: SymbolDef, tf: Timeframe, opts?: { bypassBreaker?: boolean; fullHistory?: boolean }): Promise<LoadedData> {
+  const full = !!opts?.fullHistory;
+  const key = `${def.symbol}:${tf}:${full ? 'deep' : 'fast'}`;
   const hit = candleCache.get(key);
   if (hit && Date.now() - hit.at < CACHE_TTL_MS && (!opts?.bypassBreaker || hit.data.source === 'canlı')) return hit.data;
 
   let data: LoadedData | null = null;
-  const binance = await fetchBinance(def, tf);
+  const binance = await fetchBinance(def, tf, full ? 1000 : 220);
   if (binance && binance.length >= 30) data = { candles: binance, source: 'canlı' };
   if (!data) {
-    const yahoo = await fetchYahoo(def, tf, !!opts?.bypassBreaker);
+    const yahoo = await fetchYahoo(def, tf, !!opts?.bypassBreaker, full);
     if (yahoo && yahoo.length >= 30) data = { candles: yahoo, source: 'canlı' };
   }
-  if (!data) data = { candles: generateCandles(def, tf), source: 'simüle' };
+  if (!data) data = { candles: generateCandles(def, tf, full ? 800 : 220), source: 'simüle' };
   candleCache.set(key, { at: Date.now(), data });
   return data;
 }
