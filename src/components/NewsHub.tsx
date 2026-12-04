@@ -76,14 +76,15 @@ export default function NewsHub({ rows, tf, onOpenSymbol }: { rows: NewsSourceRo
 
   const brief = useMemo(() => generateMarketBrief(rows, tf), [rows, tf]);
 
+  // Tek kronik akış: canlı manşetler + StockAI Bülten kalemleri zaman damgasına göre sıralı
+  const allItems = useMemo(() => [...live, ...brief].sort((a, b) => b.time - a.time), [live, brief]);
   const applyFilter = (items: NewsItem[]) => (filter === 'tümü' ? items : items.filter((i) => i.tag === filter));
-  const filteredLive = applyFilter(live);
-  const filteredBrief = applyFilter(brief);
+  const filtered = applyFilter(allItems);
 
   return (
     <div className="news-hub">
       <h1 className="page-title">Piyasa Haberleri</h1>
-      <p className="page-hint">Kaydırarak tüm haberleri okuyun. Bir habere <strong>dokunun</strong> → haberi yapan sitenin tam metni açılır. Sembol etiketlerine dokunun → o birime ait grafik, 5/5 puanı ve AI yorumunu görün.</p>
+      <p className="page-hint">Gerçek manşetler (canlı kaynaklar) ve StockAI Bülten kalemleri tek zamansal akışta. Her kartın yanındaki kaynak etiketi, haberin nereye ait olduğunu gösterir: AI bülteni kalemleri taranan piyasa verisinden üretilir; manşetler orijinal kaynak siteden gelir ve bağlantısıyla birlikte durur. AI, haberi uydurmaz.</p>
 
       <div className="tf-row" role="tablist" aria-label="Varlık sınıfı filtresi">
         {(['tümü', 'Kripto', 'Forex', 'Hisse', 'Emtia', 'Endeks', 'Genel'] as Filter[]).map((f) => (
@@ -93,9 +94,8 @@ export default function NewsHub({ rows, tf, onOpenSymbol }: { rows: NewsSourceRo
         ))}
       </div>
 
-      {/* Canlı manşetler */}
       <div className="news-section-head">
-        <h2><span className="live-dot" aria-hidden="true" /> Canlı Manşetler</h2>
+        <h2><span className="live-dot" aria-hidden="true" /> Piyasa Akışı</h2>
         <button className="chip" onClick={loadLive} aria-label="Haberleri yenile">↻ Yenile</button>
       </div>
 
@@ -111,26 +111,16 @@ export default function NewsHub({ rows, tf, onOpenSymbol }: { rows: NewsSourceRo
         </div>
       )}
 
-      {liveStatus === 'unavailable' && (
+      {liveStatus === 'unavailable' && filtered.length === 0 && (
         <div className="news-fallback">
           <strong>Canlı manşet servisine şu an ulaşılamadı.</strong>
-          <span>Bağlantı düzelince burası kendiliğinden dolar. AI bülteni tamamen çalışıyor — taranan canlı verilerinizden üretilir.</span>
+          <span>Bağlantı düzelince manşetler buraya düşer; StockAI Bülten kalemleri taranan verilerinizden üretilemeye devam ediyor.</span>
         </div>
       )}
 
-      {liveStatus === 'ok' && filteredLive.length === 0 && <p className="muted">Bu filtrede manşet yok — “Tümü”nü deneyin.</p>}
+      {filtered.length === 0 && <p className="muted">Bu filtrede akış kalemleri yok — “Tümü”nü deneyin.</p>}
       <div className="news-list">
-        {filteredLive.map((item) => <NewsCard key={item.id} item={item} onOpenSymbol={onOpenSymbol} />)}
-      </div>
-
-      {/* AI bülten */}
-      <div className="news-section-head" style={{ marginTop: 22 }}>
-        <h2>AI Piyasa Bülteni</h2>
-        <span className="muted small">Taranan veriden üretilir • {tf} vade</span>
-      </div>
-      {filteredBrief.length === 0 && <p className="muted">Bu filtrede bülten kalemi yok — “Tümü”nü deneyin.</p>}
-      <div className="news-list">
-        {filteredBrief.map((item) => <NewsCard key={item.id} item={item} onOpenSymbol={onOpenSymbol} />)}
+        {filtered.map((item) => <NewsCard key={item.id} item={item} onOpenSymbol={onOpenSymbol} />)}
       </div>
 
       <p className="disclaimer" style={{ marginTop: 18 }}>Haberler yatırım tavsiyesi değildir; bülten yalnızca teknik veriden üretilir ve gecikmeli olabilir.</p>

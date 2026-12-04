@@ -299,6 +299,37 @@ body {
 .pulse-note { font-size: 8.5px; color: var(--muted); margin-top: 9px; line-height: 1.5; }
 .pulse-error { font-size: 10.5px; color: #6b5510; background: #fdf6e3; border: 1px solid #ecd9a0; padding: 10px 12px; border-radius: 10px; line-height: 1.5; }
 .pulse-error a { color: var(--accent); font-weight: 700; }
+.pulse-tag { font-size: 7.5px; font-weight: 800; letter-spacing: 0.8px; color: #6b5510; background: #fdf6e3; border: 1px solid #ecd9a0; border-radius: 6px; padding: 1px 6px; margin-top: 2px; display: inline-block; }
+
+/* ===== Piyasa Güveni endeksi (0-100, kendi verimizle) ===== */
+.conf-panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; margin: 10px 0 4px; box-shadow: 0 1px 3px rgba(23, 32, 52, .05); }
+.conf-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+.conf-title { font-family: 'Space Grotesk'; font-size: 15px; font-weight: 700; letter-spacing: .2px; display: block; margin-bottom: 2px; }
+.conf-sub { font-size: 9.5px; color: var(--muted); display: block; }
+.conf-value { font-family: 'JetBrains Mono'; font-size: 42px; font-weight: 800; line-height: 1; }
+.conf-pill { font-size: 11px; font-weight: 800; padding: 6px 12px; border-radius: 999px; white-space: nowrap; }
+.conf-meters { display: grid; gap: 6px; }
+.conf-meter { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: #3c4c66; }
+.conf-meter-label { width: 105px; flex-shrink: 0; font-size: 10px; color: var(--muted); }
+.conf-meter-bar { flex: 1; height: 8px; background: #e3e8ef; border-radius: 999px; overflow: hidden; }
+.conf-meter-bar > span { display: block; height: 100%; border-radius: 999px; }
+.conf-meter-num { width: 32px; text-align: right; font-family: 'JetBrains Mono'; font-size: 11px; font-weight: 700; }
+.conf-note { margin: 8px 0 0; color: var(--muted); font-size: 10.5px; line-height: 1.6; }
+
+/* ===== Piyasanın AI Özeti (ana sayfa) ===== */
+.summary-panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; margin: 10px 0 4px; box-shadow: 0 1px 3px rgba(23, 32, 52, .05); }
+.summary-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 10px; }
+.summary-title { font-family: 'Space Grotesk'; font-size: 15px; font-weight: 700; letter-spacing: .2px; display: block; margin-bottom: 2px; }
+.summary-note { font-size: 9.5px; color: var(--muted); display: block; }
+.summary-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
+.summary-cell { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; text-align: center; }
+.summary-cell.up .summary-num { color: var(--up); }
+.summary-cell.down .summary-num { color: var(--down); }
+.summary-num { font-family: 'JetBrains Mono'; font-size: 17px; font-weight: 800; }
+.summary-label { font-size: 8.5px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); margin-top: 2px; display: block; }
+.summary-bottom { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12.5px; color: #3c4c66; }
+.summary-bottom strong { color: var(--text); }
+.summary-line { color: #3c4c66; }
 
 /* ===== Yan panel (Güçlü Al/Sat + Haberler) ===== */
 .side-panel { border-radius: 16px; padding: 12px; border: 1px solid; display: grid; gap: 8px; }
@@ -344,7 +375,9 @@ body {
 .market-row-id { flex: 1.1; min-width: 0; }
 .market-row-mid { display: grid; gap: 2px; text-align: right; min-width: 0; }
 .market-price { font-size: 14px; font-weight: 600; }
-.market-row-right { display: grid; gap: 4px; justify-items: end; }
+.market-row-right { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
+.row-right { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; align-items: center; text-align: right; }
+.row-tags { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 
 /* ===== Haberler ===== */
 .news-section-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 18px 0 10px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
