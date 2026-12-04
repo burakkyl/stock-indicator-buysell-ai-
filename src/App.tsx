@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Candle, SignalResult, SymbolDef, Timeframe, AssetClass } from './lib/types';
-import { SYMBOLS, TIMEFRAMES, loadCandles, fmtPrice } from './lib/data';
+import { SYMBOLS, TIMEFRAMES, generateCandles, loadCandles, fmtPrice } from './lib/data';
 import { computeIndicators } from './lib/indicators';
 import { generateSignal } from './lib/signals';
 import { generateAIReport } from './lib/ai';
@@ -35,14 +35,15 @@ function actionColor(a: string) {
 }
 
 const MARKET_META: Record<MarketTab, { icon: string; title: string; desc: string; empty: string }> = {
-  hisse: { icon: 'H', title: 'Hisseler', desc: 'ABD, Borsa İstanbul, Almanya (XETRA), Fransa (Euronext), İngiltere (LSE) ve Japonya (TSE) büyükleri — fiyat, değişim, 5/5 AI puanı tek satırda.', empty: 'Hisse verisi yükleniyor…' },
-  kripto: { icon: 'K', title: 'Kripto Paralar', desc: 'Bitcoin, Ethereum ve büyük coinler — Binance canlı verisiyle (mümkünse).', empty: 'Kripto verisi yükleniyor…' },
-  forex: { icon: 'F', title: 'Forex', desc: 'EUR/USD, GBP/USD, USD/JPY, USD/TRY, EUR/TRY ve EUR/JPY, GBP/JPY, AUD/USD — majör ve çapraz pariteler.', empty: 'Forex verisi yükleniyor…' },
-  emtia: { icon: 'E', title: 'Emtialar', desc: 'Altın, gümüş, Brent ve WTI petrol, doğalgaz, bakır — güvenli liman ve enerji nabzı.', empty: 'Emtia verisi yükleniyor…' },
-  endeks: { icon: 'EN', title: 'Dünya Endeksleri', desc: 'S&P 500, Nasdaq, DAX, CAC 40, FTSE 100, Euro Stoxx 50 ve Nikkei 225 — dünya borsalarının barometresi.', empty: 'Endeks verisi yükleniyor…' },
+  hisse: { icon: 'H', title: 'Hisseler', desc: 'BIST, ABD, Almanya (XETRA), Avrupa (AB), İngiltere, İsviçre, İskandinavya, Japonya, Çin/HK, G. Kore, Hindistan, Kanada, Avustralya ve Brezilya — yüzlerce küresel hisse.', empty: 'Hisse verisi yükleniyor…' },
+  kripto: { icon: 'K', title: 'Kripto Paralar', desc: 'Bitcoin, Ethereum, BNB, Solana, TON, Sui ve büyük altcoinler — Binance canlı verisiyle.', empty: 'Kripto verisi yükleniyor…' },
+  forex: { icon: 'F', title: 'Forex', desc: 'EUR/USD, GBP/USD, USD/JPY, USD/TRY, EUR/TRY, GBP/TRY ve majör/egzotik çapraz pariteler.', empty: 'Forex verisi yükleniyor…' },
+  emtia: { icon: 'E', title: 'Emtialar', desc: 'Altın, gümüş, platin, paladyum, Brent/WTI petrol, doğalgaz ve bakır.', empty: 'Emtia verisi yükleniyor…' },
+  endeks: { icon: 'EN', title: 'Dünya Endeksleri', desc: 'S&P 500, Nasdaq, Dow, Russell 2000, BIST 100, DAX, MDAX, CAC 40, FTSE 100, Euro Stoxx 50, FTSE MIB, IBEX 35, SMI, OMX 30, Nikkei, Hang Seng, KOSPI, Nifty 50, TSX, ASX 200, Bovespa.', empty: 'Endeks verisi yükleniyor…' },
 };
 
-type MarketPlace = 'tümü' | 'bist' | 'us' | 'xetra' | 'euronext' | 'lse' | 'tse';
+type MarketPlace = 'tümü' | 'bist' | 'us' | 'xetra' | 'euronext' | 'lse' | 'six' | 'omx' | 'tse' | 'hkex' | 'krx' | 'nse' | 'tsx' | 'asx' | 'b3';
+type MarketSort = 'rating' | 'changeDesc' | 'changeAsc' | 'priceAsc' | 'priceDesc' | 'alpha';
 
 const MARKET_FILTERS: Record<MarketTab, { label: string; value: MarketPlace }[]> = {
   hisse: [
@@ -50,17 +51,34 @@ const MARKET_FILTERS: Record<MarketTab, { label: string; value: MarketPlace }[]>
     { label: 'BIST', value: 'bist' },
     { label: 'ABD', value: 'us' },
     { label: 'Almanya', value: 'xetra' },
-    { label: 'Fransa', value: 'euronext' },
+    { label: 'Avrupa (AB)', value: 'euronext' },
     { label: 'İngiltere', value: 'lse' },
+    { label: 'İsviçre', value: 'six' },
+    { label: 'İskandinavya', value: 'omx' },
     { label: 'Japonya', value: 'tse' },
+    { label: 'Çin / HK', value: 'hkex' },
+    { label: 'G. Kore', value: 'krx' },
+    { label: 'Hindistan', value: 'nse' },
+    { label: 'Kanada', value: 'tsx' },
+    { label: 'Avustralya', value: 'asx' },
+    { label: 'Brezilya', value: 'b3' },
   ],
   endeks: [
     { label: 'Tümü', value: 'tümü' },
+    { label: 'BIST', value: 'bist' },
     { label: 'ABD', value: 'us' },
     { label: 'Almanya', value: 'xetra' },
-    { label: 'Fransa', value: 'euronext' },
+    { label: 'Avrupa (AB)', value: 'euronext' },
     { label: 'İngiltere', value: 'lse' },
+    { label: 'İsviçre', value: 'six' },
+    { label: 'İskandinavya', value: 'omx' },
     { label: 'Japonya', value: 'tse' },
+    { label: 'Çin / HK', value: 'hkex' },
+    { label: 'G. Kore', value: 'krx' },
+    { label: 'Hindistan', value: 'nse' },
+    { label: 'Kanada', value: 'tsx' },
+    { label: 'Avustralya', value: 'asx' },
+    { label: 'Brezilya', value: 'b3' },
   ],
   forex: [], emtia: [], kripto: [],
 };
@@ -81,6 +99,16 @@ function NavGlyph({ name }: { name: string }) {
   }
 }
 
+function buildScanRow(d: SymbolDef, c: Candle[]): ScanRow {
+  const s = generateSignal(c);
+  const ind = computeIndicators(c);
+  return { def: d, candles: c, signal: s, changePct: ind.changePct, rsi: ind.rsi, adx: ind.adx, volumeRatio: ind.volumeRatio, atrPct: ind.atrPct, ema50: ind.ema50 };
+}
+
+function buildBaselineScan(tf: Timeframe): ScanRow[] {
+  return SYMBOLS.map((d) => buildScanRow(d, generateCandles(d, tf)));
+}
+
 export default function App() {
   const [tab, setTab] = useState<Tab>('home');
   const [symbol, setSymbol] = useState('BTC/USDT');
@@ -88,13 +116,15 @@ export default function App() {
   const [candles, setCandles] = useState<Candle[]>([]);
   const [source, setSource] = useState<'canlı' | 'simüle'>('simüle');
   const [loading, setLoading] = useState(false);
-  const [scan, setScan] = useState<ScanRow[]>([]);
+  const [scan, setScan] = useState<ScanRow[]>(() => buildBaselineScan('1h'));
   const [scanning, setScanning] = useState(false);
   const [watch, setWatch] = useState<string[]>(loadWatch);
   const [show, setShow] = useState<OverlayVisibility>({ ema: true, bb: true, vwap: false, ichimoku: false, sar: false });
   const [assetFilter, setAssetFilter] = useState<'tümü' | AssetClass>('tümü');
   const [signalFilter, setSignalFilter] = useState<'tümü' | 'AL' | 'SAT'>('tümü');
   const [marketFilter, setMarketFilter] = useState<MarketPlace>('tümü');
+  const [marketQuery, setMarketQuery] = useState('');
+  const [marketSort, setMarketSort] = useState<MarketSort>('rating');
   const [search, setSearch] = useState('');
   const [align, setAlign] = useState<Record<string, AlignmentEntry>>({});
   const [detailOpen, setDetailOpen] = useState(false);
@@ -120,34 +150,35 @@ export default function App() {
   useEffect(() => {
     let alive = true;
     setLoading(true);
-    loadCandles(def, tf).then((d) => { if (alive) { setCandles(d.candles); setSource(d.source); setLoading(false); } });
+    loadCandles(def, tf, { bypassBreaker: true }).then((d) => { if (alive) { setCandles(d.candles); setSource(d.source); setLoading(false); } });
     return () => { alive = false; };
   }, [symbol, tf]);
 
-  // Tüm piyasayı GERÇEK veriyle tara (Binance + Yahoo; olmazsa sentetik) — 90sn önbellekli
+  // Tüm piyasayı tara: anında temel satırlar + arka planda canlı veri güncellemesi (Binance + Yahoo)
   const runScan = () => setScanNonce((n) => n + 1);
   useEffect(() => {
     let alive = true;
     setScanning(true);
-    const rows: ScanRow[] = [];
-    let i = 0;
-    const step = async () => {
+    const baseline = buildBaselineScan(tf);
+    const rowMap = new Map<string, ScanRow>(baseline.map((r) => [r.def.symbol, r]));
+    setScan(baseline);
+
+    let liveIdx = 0;
+    const liveStep = async () => {
       if (!alive) return;
-      const batch = SYMBOLS.slice(i, i + 6);
+      const batch = SYMBOLS.slice(liveIdx, liveIdx + 12);
       const results = await Promise.all(batch.map(async (d) => {
         const { candles: c } = await loadCandles(d, tf);
-        const s = generateSignal(c);
-        const ind = computeIndicators(c);
-        return { def: d, candles: c, signal: s, changePct: ind.changePct, rsi: ind.rsi, adx: ind.adx, volumeRatio: ind.volumeRatio, atrPct: ind.atrPct, ema50: ind.ema50 } as ScanRow;
+        return buildScanRow(d, c);
       }));
-      rows.push(...results);
-      i += 6;
       if (!alive) return;
-      setScan([...rows]);
-      if (i < SYMBOLS.length) setTimeout(step, 0);
+      for (const r of results) rowMap.set(r.def.symbol, r);
+      liveIdx += 12;
+      setScan([...rowMap.values()]);
+      if (liveIdx < SYMBOLS.length) setTimeout(liveStep, 0);
       else setScanning(false);
     };
-    step();
+    liveStep();
     return () => { alive = false; };
   }, [tf, scanNonce]);
 
@@ -157,7 +188,7 @@ export default function App() {
     const out: Record<string, AlignmentEntry> = {};
     let i = 0;
     const step = () => {
-      const batch = SYMBOLS.slice(i, i + 6);
+      const batch = SYMBOLS.slice(i, i + 18);
       for (const d of batch) {
         const v = cachedTfVerdicts(d);
         const buyCount = v.filter((x) => x.score >= 15).length;
@@ -165,7 +196,7 @@ export default function App() {
         const strength = buyCount >= sellCount ? Math.min(...v.map((x) => x.score)) : Math.max(...v.map((x) => x.score));
         out[d.symbol] = { def: d, buyCount, sellCount, strength };
       }
-      i += 6;
+      i += 18;
       if (i < SYMBOLS.length) setTimeout(step, 0);
       else if (!cancelled) setAlign(out);
     };
@@ -200,7 +231,7 @@ export default function App() {
   // "En ucuz" yalnızca aynı para biriminde anlamlı — tek para biriminden tek liste
   const cheapest = useMemo(() => {
     const stocks = openRows.filter((r) => r.def.asset === 'hisse');
-    for (const cur of ['TRY', 'USD', 'EUR', 'JPY', 'GBp']) {
+    for (const cur of ['TRY', 'USD', 'EUR', 'CHF', 'DKK', 'SEK', 'NOK', 'JPY', 'HKD', 'KRW', 'INR', 'CAD', 'AUD', 'BRL', 'GBp']) {
       const rows = stocks.filter((r) => r.def.currency === cur);
       if (rows.length) return [...rows].sort((a, b) => a.signal.price - b.signal.price).slice(0, 5);
     }
@@ -252,7 +283,7 @@ export default function App() {
     [scan]
   );
   const briefTeaser = useMemo(() => generateMarketBrief(newsRows, tf).slice(0, 4), [newsRows, tf]);
-  const homeNews = useMemo(() => (liveNews.length ? liveNews : briefTeaser).slice(0, 4), [liveNews, briefTeaser]);
+  const homeNews = useMemo(() => (liveNews.length ? liveNews : briefTeaser).slice(0, 8), [liveNews, briefTeaser]);
 
   // 6/6 (veya 5/6) vade uyumu listeleri
   const allTfLists = useMemo(() => {
@@ -264,10 +295,15 @@ export default function App() {
     return { strictBuy, strictSell, softBuy, softSell };
   }, [align, now]);
 
+  const switchTab = (next: Tab) => {
+    setTab(next);
+    setMarketFilter('tümü');
+    setMarketQuery('');
+  };
   const openSymbol = (s: string) => { setSymbol(s); setDetailOpen(true); };
   const toggleWatch = (s: string) => setWatch((w) => (w.includes(s) ? w.filter((x) => x !== s) : [...w, s]));
   const toggleShow = (k: keyof OverlayVisibility) => setShow((s) => ({ ...s, [k]: !s[k] }));
-  const openAIReport = () => { setDetailOpen(false); setTab('ai'); };
+  const openAIReport = () => { setDetailOpen(false); switchTab('ai'); };
 
   const detailProps = {
     symbol, onSymbolChange: setSymbol, tf, onTfChange: setTf,
@@ -286,9 +322,28 @@ export default function App() {
 
   const renderMarketPage = (cat: MarketTab) => {
     const meta = MARKET_META[cat];
-    let rows = ranked.filter((r) => r.def.asset === cat as AssetClass);
+    const allCatRows = ranked.filter((r) => r.def.asset === cat as AssetClass);
     const mFilters = MARKET_FILTERS[cat];
+    const countsByExchange = new Map<string, number>();
+    for (const r of allCatRows) {
+      countsByExchange.set(r.def.exchange, (countsByExchange.get(r.def.exchange) ?? 0) + 1);
+    }
+
+    let rows = allCatRows;
     if (mFilters.length && marketFilter !== 'tümü') rows = rows.filter((r) => r.def.exchange === marketFilter);
+    const q = marketQuery.trim().toLocaleLowerCase('tr');
+    if (q) {
+      rows = rows.filter((r) =>
+        r.def.symbol.toLocaleLowerCase('tr').includes(q) ||
+        r.def.name.toLocaleLowerCase('tr').includes(q)
+      );
+    }
+    if (marketSort === 'changeDesc') rows = [...rows].sort((a, b) => (b.changePct ?? -999) - (a.changePct ?? -999));
+    else if (marketSort === 'changeAsc') rows = [...rows].sort((a, b) => (a.changePct ?? 999) - (b.changePct ?? 999));
+    else if (marketSort === 'priceAsc') rows = [...rows].sort((a, b) => a.signal.price - b.signal.price);
+    else if (marketSort === 'priceDesc') rows = [...rows].sort((a, b) => b.signal.price - a.signal.price);
+    else if (marketSort === 'alpha') rows = [...rows].sort((a, b) => a.def.symbol.localeCompare(b.def.symbol, 'tr'));
+
     const ups = rows.filter((r) => (r.changePct ?? 0) >= 0).length;
     const downs = rows.length - ups;
     const avg = rows.length ? rows.reduce((a, r) => a + (r.changePct ?? 0), 0) / rows.length : 0;
@@ -297,11 +352,11 @@ export default function App() {
         <div className="market-hero">
           <span className="market-hero-icon">{meta.icon}</span>
           <div className="market-hero-text">
-            <h1 className="page-title" style={{ margin: 0 }}>{meta.title}</h1>
+            <h1 className="page-title" style={{ margin: 0 }}>{meta.title} <small className="muted" style={{ fontSize: 13, fontWeight: 600 }}>({allCatRows.length})</small></h1>
             <p className="muted small" style={{ margin: '4px 0 0' }}>{meta.desc}</p>
           </div>
         </div>
-        {!rows.some((r) => isMarketOpen(r.def, now)) && (
+        {rows.length > 0 && !rows.some((r) => isMarketOpen(r.def, now)) && (
           <p className="closed-strip" role="status">Bu piyasa şu an kapalı — gösterilen fiyatlar son kapanış verisidir, sinyaller gün içi taze değildir.</p>
         )}
         <div className="stat-strip" aria-label="Piyasa özeti">
@@ -309,17 +364,40 @@ export default function App() {
           <div className="stat-cell"><span className="stat-num down mono">{downs}</span><span className="muted small">Düşen</span></div>
           <div className="stat-cell"><span className={`stat-num mono ${avg >= 0 ? 'up' : 'down'}`}>%{fmt(avg)}</span><span className="muted small">Ortalama</span></div>
         </div>
-        {mFilters.length && (
+        {mFilters.length > 0 && (
           <div className="tf-row" style={{ marginTop: 4 }}>
-            {mFilters.map((f) => (
-              <button key={f.value} className={marketFilter === f.value ? 'chip active' : 'chip'} onClick={() => setMarketFilter(f.value)}>{f.label}</button>
-            ))}
+            {mFilters.map((f) => {
+              const cnt = f.value === 'tümü' ? allCatRows.length : (countsByExchange.get(f.value) ?? 0);
+              return (
+                <button key={f.value} className={marketFilter === f.value ? 'chip active' : 'chip'} onClick={() => setMarketFilter(f.value)}>
+                  {f.label} ({cnt})
+                </button>
+              );
+            })}
           </div>
         )}
         <div className="tf-row" style={{ marginTop: 4 }}>
           {TIMEFRAMES.map((t) => (
             <button key={t.id} className={tf === t.id ? 'chip active' : 'chip'} onClick={() => setTf(t.id)}>{t.label}</button>
           ))}
+        </div>
+        <div className="market-tools">
+          <input
+            type="text"
+            className="market-filter-input"
+            value={marketQuery}
+            onChange={(e) => setMarketQuery(e.target.value)}
+            placeholder={`${meta.title} içinde ara… (ör. SAP, BMW, THYAO, Tencent)`}
+            aria-label={`${meta.title} içinde ara`}
+          />
+          <select className="market-sort-select" value={marketSort} onChange={(e) => setMarketSort(e.target.value as MarketSort)} aria-label="Sıralama">
+            <option value="rating">Sırala: AI Puanı</option>
+            <option value="changeDesc">En çok yükselen</option>
+            <option value="changeAsc">En çok düşen</option>
+            <option value="priceAsc">Fiyat (Artan)</option>
+            <option value="priceDesc">Fiyat (Azalan)</option>
+            <option value="alpha">Alfabetik (A–Z)</option>
+          </select>
         </div>
         {scanning && rows.length === 0 && (
           <div className="list" aria-busy="true">
@@ -328,6 +406,7 @@ export default function App() {
             ))}
           </div>
         )}
+        <p className="muted small" style={{ margin: '6px 2px 8px' }}>{rows.length} birim listeleniyor</p>
         <div className="list">
           {rows.map((r) => (
             <button key={r.def.symbol} className="row market-row" onClick={() => openSymbol(r.def.symbol)}>
@@ -337,7 +416,7 @@ export default function App() {
                 <div className="market-sparkline"><Sparkline prices={r.candles.map((c) => c.close)} width={64} height={14} color={(r.changePct ?? 0) >= 0 ? '#0f7a4d' : '#b4233a'} /></div>
               </div>
               <div className="market-row-mid">
-                <span className={`mono market-price ${(r.changePct ?? 0) >= 0 ? 'up' : 'down'}`}>{fmtPrice(r.signal.price)}</span>
+                <span className={`mono market-price ${(r.changePct ?? 0) >= 0 ? 'up' : 'down'}`}>{fmtPrice(r.signal.price)} <small style={{ fontSize: 10, opacity: 0.75 }}>{r.def.currency}</small></span>
                 <span className={`muted small mono ${(r.changePct ?? 0) >= 0 ? 'up' : 'down'}`}>{(r.changePct ?? 0) >= 0 ? '▲' : '▼'} %{fmt(Math.abs(r.changePct ?? 0))}</span>
               </div>
               <div className="market-row-right">
@@ -347,9 +426,9 @@ export default function App() {
               </div>
             </button>
           ))}
-          {!scanning && rows.length === 0 && <p className="muted">{meta.empty}</p>}
+          {!scanning && rows.length === 0 && <p className="muted">{q ? `“${marketQuery.trim()}” ile eşleşen birim bulunamadı.` : meta.empty}</p>}
         </div>
-        <p className="muted small" style={{ marginTop: 10 }}>Sıralama: 5 üzerinden AI puanına göre. Bir birime dokunun → grafik + AI yorumu + 6 vade AL/SAT renkleri.</p>
+        <p className="muted small" style={{ marginTop: 10 }}>Bir birime dokunun → grafik + AI yorumu + 6 vade AL/SAT renkleri.</p>
       </>
     );
   };
@@ -501,7 +580,7 @@ export default function App() {
                 ['news', 'Haberler', <g key="i"><path d="M4 6h16M4 12h16M4 18h10" /></g>],
                 ['watch', 'İzleme', <path key="i" d="M12 3l2.7 5.6 6.1.7-4.6 4.1 1.2 6-5.4-3-5.4 3 1.2-6L4.2 9.3l6.1-.7L12 3z" strokeLinejoin="round" />],
               ] as [Tab, string, ReactNode][]).map(([id, label, icon]) => (
-                <button key={id} className="quick-btn" onClick={() => setTab(id)} aria-label={label}>
+                <button key={id} className="quick-btn" onClick={() => switchTab(id)} aria-label={label}>
                   <span className="quick-icon" aria-hidden="true">
                     <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">{icon}</svg>
                   </span>
@@ -610,7 +689,7 @@ export default function App() {
               <section className="side-panel side-news" aria-label="Piyasa haberleri">
                 <div className="side-head">
                   <span className="side-title"><span className="live-dot" aria-hidden="true" /> Piyasa Haberleri</span>
-                  <button className="side-all" onClick={() => setTab('news')}>Tümü →</button>
+                  <button className="side-all" onClick={() => switchTab('news')}>Tümü →</button>
                 </div>
                 <div className="side-news-list">
                   {homeNews.length === 0 && <p className="muted small">Haberler yükleniyor…</p>}
@@ -664,7 +743,7 @@ export default function App() {
         )}
 
         {tab === 'news' && (
-          <NewsHub rows={newsRows} tf={tf} onOpenSymbol={openSymbol} />
+          <NewsHub rows={newsRows} tf={tf} onOpenSymbol={openSymbol} initialLive={liveNews} onLiveLoaded={setLiveNews} />
         )}
 
         {tab === 'ai' && (
@@ -782,7 +861,7 @@ export default function App() {
           ['emtia', 'emtia', 'Emtia'],
           ['endeks', 'endeks', 'Endeks'],
         ] as [Tab, string, string][]).map(([id, icon, label]) => (
-          <button key={id} className={tab === id ? 'nav-btn active' : 'nav-btn'} onClick={() => setTab(id)} aria-current={tab === id ? 'page' : undefined} aria-label={label}>
+          <button key={id} className={tab === id ? 'nav-btn active' : 'nav-btn'} onClick={() => switchTab(id)} aria-current={tab === id ? 'page' : undefined} aria-label={label}>
             <span className="nav-icon" aria-hidden="true"><NavGlyph name={icon} /></span>
             <small>{label}</small>
           </button>

@@ -2,14 +2,13 @@ import type { SymbolDef, SignalResult, Timeframe, AssetClass } from './types';
 import { SYMBOLS } from './data';
 
 /**
- * Haber motoru — üç kaynak:
- * 1) AI Piyasa Bülteni: taranan canlı/simüle veriden masabaşı bülteni üretilir (yerel, her zaman çalışır).
- * 2) Gerçek finans manşetleri: RSS akışlarından (Reuters, MarketWatch, CNBC, Yahoo Finance, Investing.com, Bloomberg).
- *    Önce doğrudan fetch denenir (bazı akışlar CORS başlığı ile gelir), olmazsa CORS proxy zinciriyle denenir.
- *    Anahtar gerektirmez.
- * 3) CryptoCompare: kripto ölü haberi (takma, isteğe bağlı).
- * AI, haberi uydurmaz; manşetler orijinal kaynaktan gelir. Hiçbir harici kaynak yanıt vermese bile
- * StockAI Bülten devrede kalır — kullanıcı asla boş bir akış veya hata mesajı görmez.
+ * Haber motoru — iki ana katman:
+ * 1) Canlı kaynak manşetleri:
+ *    - Önce aynı kökendeki /api/news ucu denenir (Vercel serverless & Vite dev sunucusunda CORS olmadan
+ *      Reuters, Bloomberg, CNBC, MarketWatch, Yahoo Finance, BBC Business, Bloomberg HT, Investing, CoinDesk vb. çeker).
+ *    - Sunucu ucu yoksa (ör. Capacitor mobil paket / statik barındırma) tarayıcıdan doğrudan:
+ *      rss2json + CORS proxy zinciri (AllOrigins, CodeTabs, CorsProxy) + CryptoCompare JSON API ile çeker.
+ * 2) StockAI Bülten: taranan canlı/simüle veriden üretilen masabaşı bülteni (her zaman çalışır).
  */
 
 export type NewsSentiment = 'positive' | 'negative' | 'neutral';
@@ -146,10 +145,21 @@ export function generateMarketBrief(rows: NewsSourceRow[], tf: Timeframe): NewsI
     .slice(0, 12);
 }
 
-/* ============ Gerçek finans manşetleri (RSS, doğrudan + CORS proxy fallback) ============ */
+/* ============ Gerçek finans manşetleri ============ */
 
-const POSITIVE = ['surge', 'jump', 'rally', 'breakout', 'soar', 'gain', 'record', 'beat', 'upgrade', 'bullish', 'approval', 'partnership', 'adoption', 'outperform', 'tops', 'hits high', 'rise', 'rises', 'climb', 'climbs', 'jumps', 'gains', 'record high', 'boost', 'beats', 'soars', 'climbs', 'up', 'higher'];
-const NEGATIVE = ['plunge', 'crash', 'slump', 'fall', 'tumble', 'miss', 'downgrade', 'bearish', 'sell-off', 'selloff', 'hack', 'exploit', 'lawsuit', 'sec rejects', 'liquidation', 'outflow', 'underperform', 'drop', 'drops', 'falls', 'decline', 'declines', 'cut', 'cuts', 'worry', 'worries', 'risk', 'risks', 'concern', 'concerns', 'down', 'lower', 'slides', 'sinks'];
+const POSITIVE = [
+  'surge', 'jump', 'rally', 'breakout', 'soar', 'gain', 'record', 'beat', 'upgrade', 'bullish', 'approval',
+  'partnership', 'adoption', 'outperform', 'tops', 'hits high', 'rise', 'rises', 'climb', 'climbs', 'jumps',
+  'gains', 'record high', 'boost', 'beats', 'soars', 'higher', 'rebound', 'advance',
+  'yüksel', 'rekor', 'ralli', 'artış', 'kazanç', 'prim', 'toparlan', 'pozitif', 'büyüme', 'güçlen',
+];
+const NEGATIVE = [
+  'plunge', 'crash', 'slump', 'fall', 'tumble', 'miss', 'downgrade', 'bearish', 'sell-off', 'selloff', 'hack',
+  'exploit', 'lawsuit', 'sec rejects', 'liquidation', 'outflow', 'underperform', 'drop', 'drops', 'falls',
+  'decline', 'declines', 'cut', 'cuts', 'worry', 'worries', 'risk', 'risks', 'concern', 'concerns', 'lower',
+  'slides', 'sinks', 'loss', 'recession', 'tariff', 'warn', 'warning',
+  'düşüş', 'gerile', 'kayıp', 'satış', 'çöküş', 'kriz', 'uyarı', 'enflasyon', 'zarar', 'baskı',
+];
 
 export function sentimentOf(text: string): NewsSentiment {
   const t = text.toLowerCase();
@@ -161,21 +171,57 @@ export function sentimentOf(text: string): NewsSentiment {
   return 'neutral';
 }
 
-function stripHtml(html: string): string {
-  return html.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').trim();
+export function stripHtml(html: string): string {
+  if (!html) return '';
+  return html
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#0*39;|&apos;/gi, "'")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCharCode(parseInt(h, 16)))
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
-interface RawRssItem { title: string; link: string; description: string; pubDate: string }
+export interface RawRssItem { title: string; link: string; description: string; pubDate: string; sourceName?: string }
 
-function parseRss(xml: string): RawRssItem[] {
+function extractTag(block: string, tag: string): string {
+  const m = block.match(new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${tag}>`, 'i'));
+  return m ? m[1] : '';
+}
+
+export function parseRss(xml: string): RawRssItem[] {
   const items: RawRssItem[] = [];
-  const itemBlocks = xml.match(/<item[\s\S]*?<\/item>/gi) || [];
-  for (const block of itemBlocks) {
-    const title = stripHtml(block.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? '');
-    const link = block.match(/<link[^>]*>([\s\S]*?)<\/link>/i)?.[1]?.trim() ?? '';
-    const description = stripHtml(block.match(/<description[^>]*>([\s\S]*?)<\/description>/i)?.[1] ?? '');
-    const pubDate = block.match(/<pubDate[^>]*>([\s\S]*?)<\/pubDate>/i)?.[1]?.trim() ?? '';
-    if (title) items.push({ title, link, description, pubDate });
+  const blocks = [
+    ...(xml.match(/<item[\s\S]*?<\/item>/gi) || []),
+    ...(xml.match(/<entry[\s\S]*?<\/entry>/gi) || []),
+  ];
+  for (const block of blocks) {
+    let title = stripHtml(extractTag(block, 'title'));
+    if (!title) continue;
+    const hrefMatch = block.match(/<link[^>]+href=["']([^"']+)["'][^>]*\/?>/i);
+    const link = hrefMatch?.[1]?.trim() || stripHtml(extractTag(block, 'link'));
+    const description = stripHtml(
+      extractTag(block, 'description') ||
+      extractTag(block, 'summary') ||
+      extractTag(block, 'content')
+    );
+    const pubDate = stripHtml(
+      extractTag(block, 'pubDate') ||
+      extractTag(block, 'published') ||
+      extractTag(block, 'updated') ||
+      extractTag(block, 'dc:date')
+    );
+    const sourceName = stripHtml(extractTag(block, 'source')) || undefined;
+    if (sourceName && title.endsWith(` - ${sourceName}`)) {
+      title = title.slice(0, -(` - ${sourceName}`).length).trim();
+    }
+    items.push({ title, link, description, pubDate, sourceName });
   }
   return items;
 }
@@ -183,12 +229,17 @@ function parseRss(xml: string): RawRssItem[] {
 interface NewsSource { url: string; tag: NewsTag; name: string; }
 
 const NEWS_SOURCES: NewsSource[] = [
-  { url: 'https://feeds.reuters.com/reuters/businessNews', tag: 'Genel', name: 'Reuters' },
-  { url: 'https://feeds.marketwatch.com/marketwatch/topstories/', tag: 'Genel', name: 'MarketWatch' },
-  { url: 'https://www.cnbc.com/id/100003114/device/rss/rss.html', tag: 'Genel', name: 'CNBC' },
-  { url: 'https://feeds.finance.yahoo.com/rss/2.0/headline', tag: 'Genel', name: 'Yahoo Finance' },
-  { url: 'https://www.investing.com/rss/news.rss', tag: 'Genel', name: 'Investing.com' },
-  { url: 'https://www.bloomberg.com/feed/podcasts/etf-report.xml', tag: 'Genel', name: 'Bloomberg' },
+  { url: 'https://news.google.com/rss/search?q=site:reuters.com+(markets+OR+stocks+OR+economy+OR+forex)&hl=en-US&gl=US&ceid=US:en', tag: 'Genel', name: 'Reuters' },
+  { url: 'https://news.google.com/rss/search?q=site:bloomberg.com+(markets+OR+stocks+OR+fed+OR+economy)&hl=en-US&gl=US&ceid=US:en', tag: 'Genel', name: 'Bloomberg' },
+  { url: 'https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=100003114', tag: 'Genel', name: 'CNBC' },
+  { url: 'https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=10000664', tag: 'Genel', name: 'CNBC' },
+  { url: 'https://feeds.content.dowjones.io/public/rss/mw_topstories', tag: 'Genel', name: 'MarketWatch' },
+  { url: 'https://feeds.finance.yahoo.com/rss/2.0/headline?s=%5EGSPC,%5EIXIC,AAPL,NVDA,TSLA,MSFT,SAP.DE,BTC-USD,EURUSD=X,GC=F&region=US&lang=en-US', tag: 'Genel', name: 'Yahoo Finance' },
+  { url: 'https://feeds.bbci.co.uk/news/business/rss.xml', tag: 'Genel', name: 'BBC Business' },
+  { url: 'https://www.bloomberght.com/rss', tag: 'Genel', name: 'Bloomberg HT' },
+  { url: 'https://www.coindesk.com/arc/outboundfeeds/rss/', tag: 'Kripto', name: 'CoinDesk' },
+  { url: 'https://cointelegraph.com/rss', tag: 'Kripto', name: 'Cointelegraph' },
+  { url: 'https://news.google.com/rss/search?q=borsa+istanbul+OR+bist+100+OR+dolar+OR+alt%C4%B1n+when:2d&hl=tr&gl=TR&ceid=TR:tr', tag: 'Genel', name: 'Piyasa Basını' },
 ];
 
 const CORS_PROXIES = [
@@ -197,77 +248,154 @@ const CORS_PROXIES = [
   (u: string) => `https://corsproxy.io/?url=${encodeURIComponent(u)}`,
 ];
 
-const UA = 'Mozilla/5.0 (compatible; StockAI/1.0; +https://stock-indicator-buysell-ai.vercel.app)';
-
-/** Bir URL'den metin çeker: önce doğrudan (bazı RSS CORS başlığı verir), sonra proxy zinciri. */
-async function fetchText(url: string, timeoutMs = 10000): Promise<string | null> {
-  // 1) Doğrudan dene (CORS başlığı olan akışlar için)
+async function fetchRssViaRss2Json(url: string, timeoutMs = 8000): Promise<RawRssItem[] | null> {
   try {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), timeoutMs);
-    const res = await fetch(url, {
-      signal: ctrl.signal,
-      headers: { 'Accept': 'application/xml, text/xml, text/rss+xml, */*', 'User-Agent': UA },
-      mode: 'cors',
-    });
+    const res = await fetch(`https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(url)}`, { signal: ctrl.signal });
+    clearTimeout(t);
+    if (!res.ok) return null;
+    const json: any = await res.json();
+    if (json?.status !== 'ok' || !Array.isArray(json?.items)) return null;
+    return json.items.map((r: any) => ({
+      title: stripHtml(String(r?.title || '')),
+      link: String(r?.link || '').trim(),
+      description: stripHtml(String(r?.description || r?.content || '')),
+      pubDate: String(r?.pubDate || ''),
+    })).filter((x: RawRssItem) => x.title);
+  } catch {
+    return null;
+  }
+}
+
+/** Bir URL'den XML metni çeker: doğrudan (özel başlık olmadan) ve CORS proxy zinciriyle. */
+async function fetchXmlText(url: string, timeoutMs = 8000): Promise<string | null> {
+  const looksLikeFeed = (text: string) => {
+    const trimmed = text.trim();
+    return trimmed.length > 0 && (trimmed.startsWith('<') || trimmed.includes('<item') || trimmed.includes('<entry') || trimmed.includes('<rss'));
+  };
+
+  // 1) Doğrudan CORS dene (özel header göndermeden — preflight hatasını önler)
+  try {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), Math.min(timeoutMs, 5000));
+    const res = await fetch(url, { signal: ctrl.signal, mode: 'cors' });
     clearTimeout(t);
     if (res.ok) {
       const text = await res.text();
-      const trimmed = text.trim();
-      if (trimmed.length > 0 && (trimmed.startsWith('<') || trimmed.includes('<item') || trimmed.includes('<rss'))) return trimmed;
+      if (looksLikeFeed(text)) return text;
     }
-  } catch { /* devam et */ }
+  } catch { /* proxy dene */ }
 
-  // 2) Proxy zinciri
+  // 2) AllOrigins /get JSON wrapper (en güvenilir tarayıcı proxy'lerinden biri)
+  try {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), timeoutMs);
+    const res = await fetch(`https://api.allorigins.win/get?url=${encodeURIComponent(url)}`, { signal: ctrl.signal });
+    clearTimeout(t);
+    if (res.ok) {
+      const json: any = await res.json();
+      if (typeof json?.contents === 'string' && looksLikeFeed(json.contents)) return json.contents;
+    }
+  } catch { /* sonraki proxy */ }
+
+  // 3) Ham proxy zinciri
   for (const makeProxy of CORS_PROXIES) {
     try {
       const ctrl = new AbortController();
       const t = setTimeout(() => ctrl.abort(), timeoutMs);
-      const res = await fetch(makeProxy(url), {
-        signal: ctrl.signal,
-        headers: { 'Accept': 'application/xml, text/xml, text/rss+xml, */*', 'User-Agent': UA },
-      });
+      const res = await fetch(makeProxy(url), { signal: ctrl.signal });
       clearTimeout(t);
       if (res.ok) {
         const text = await res.text();
-        const trimmed = text.trim();
-        if (trimmed.length > 0 && (trimmed.startsWith('<') || trimmed.includes('<item') || trimmed.includes('<rss'))) return trimmed;
+        if (looksLikeFeed(text)) return text;
       }
     } catch { /* bir sonraki proxy */ }
   }
   return null;
 }
 
-function tagByKeywords(text: string): NewsTag {
+export function tagByKeywords(text: string): NewsTag {
   const t = text.toLowerCase();
-  if (/bitcoin|btc |ethereum|eth$|crypto|coinbase|binance|altcoin|btc\/|eth\/|dogecoin|solana|xrp|ada|avalanche|chainlink/.test(t)) return 'Kripto';
-  if (/petrol|altın|gümüş|bakır|doğalgaz|brent|wti|gold|oil|copper|silver|natural gas|commodity/.test(t)) return 'Emtia';
-  if (/s&p|nasdaq|dow jones|dax|ftse|nikkei|endeks|bist|xetra|euronext|lse|tse|index|pmi|inflasyon|faiz|merkez bankası|fed|ecb|euro|dolar|sterlin|yen|forex|EUR\/USD|GBP\/USD|USD\/TRY|exchange rate|kur/.test(t)) {
-    if (/s&p|nasdaq|dow jones|dax|ftse|nikkei|endeks|bist|xetra|euronext|lse|tse|index/.test(t)) return 'Endeks';
-    return 'Forex';
-  }
-  if (/hisse|şirket|şirketler|earnings|shares|stock|hisseler|apple|tesla|microsoft|amazon|nvidia|google|alphabet|meta|netflix|disney|intel|cisco|visa|mastercard|jpmorgan|walmart|akbank|garanti|iş bankası|turkcell|thya|aselsan|bim|tüpraş|sise|ford otosan|tofaş|pegasus|yapı kredi|halkbank|ereğli|koza altın|doğuş holding|sahol|kchol|ulker|sasa|cimsa|akcns|isgyo/.test(t)) return 'Hisse';
+  if (/bitcoin|btc\b|ethereum|\beth\b|crypto|kripto|coinbase|binance|altcoin|dogecoin|solana|xrp|cardano|avalanche|chainlink|defi|stablecoin/.test(t)) return 'Kripto';
+  if (/petrol|altın|gümüş|bakır|doğalgaz|brent|\bwti\b|\bgold\b|\boil\b|copper|silver|natural gas|commodity|emtia|ons /.test(t)) return 'Emtia';
+  if (/s&p|nasdaq|dow jones|\bdax\b|ftse|nikkei|endeks|bist|xetra|euronext|lse|tse|hang seng|kospi|cac 40|index/.test(t)) return 'Endeks';
+  if (/\bforex\b|eur\/usd|gbp\/usd|usd\/try|eur\/try|usd\/jpy|exchange rate|döviz|merkez bankası|tcmb|\bfed\b|\becb\b|\bboe\b|\bboj\b|faiz|enflasyon|inflation|euro\b|dolar|sterlin|yen\b/.test(t)) return 'Forex';
+  if (/hisse|şirket|earnings|shares|stock|apple|tesla|microsoft|amazon|nvidia|google|alphabet|meta|netflix|disney|intel|visa|mastercard|jpmorgan|walmart|boeing|sap\b|siemens|mercedes|bmw|volkswagen|allianz|rheinmetall|lvmh|airbus|shell|toyota|sony|samsung|tencent|alibaba|thyao|aselsan|tüpraş|akbank|garanti|sabancı|koç holding|borsa/.test(t)) return 'Hisse';
   return 'Genel';
 }
 
+const KEYWORD_SYMBOL_MAP: [RegExp, string][] = [
+  [/\bbitcoin\b|\bbtc\b/i, 'BTC/USDT'],
+  [/\bethereum\b|\beth\b/i, 'ETH/USDT'],
+  [/\bsolana\b|\bsol\b/i, 'SOL/USDT'],
+  [/\bxrp\b|\bripple\b/i, 'XRP/USDT'],
+  [/\bapple\b|\baapl\b/i, 'AAPL'],
+  [/\bmicrosoft\b|\bmsft\b/i, 'MSFT'],
+  [/\bnvidia\b|\bnvda\b/i, 'NVDA'],
+  [/\btesla\b|\btsla\b/i, 'TSLA'],
+  [/\bamazon\b|\bamzn\b/i, 'AMZN'],
+  [/\bmeta\b|\bfacebook\b/i, 'META'],
+  [/\balphabet\b|\bgoogle\b|\bgoogl\b/i, 'GOOGL'],
+  [/\bnetflix\b|\bnflx\b/i, 'NFLX'],
+  [/\bsap\b/i, 'SAP.DE'],
+  [/\bsiemens\b/i, 'SIE.DE'],
+  [/\bmercedes\b/i, 'MBG.DE'],
+  [/\bvolkswagen\b|\bvw\b/i, 'VOW3.DE'],
+  [/\bbmw\b/i, 'BMW.DE'],
+  [/\brheinmetall\b/i, 'RHM.DE'],
+  [/\blvmh\b/i, 'MC.PA'],
+  [/\bairbus\b/i, 'AIR.PA'],
+  [/\btoyota\b/i, '7203.T'],
+  [/\bsamsung\b/i, '005930.KS'],
+  [/\btürk hava yolları\b|\bthyao\b|\bthy\b/i, 'THYAO'],
+  [/\baselsan\b|\basels\b/i, 'ASELS'],
+  [/\btüpraş\b|\btuprs\b/i, 'TUPRS'],
+  [/\bs&p 500\b|\bsp500\b/i, 'SPX'],
+  [/\bnasdaq\b/i, 'IXIC'],
+  [/\bdax\b/i, 'DAX'],
+  [/\bbist\b/i, 'XU100'],
+  [/\bgold\b|\baltın\b/i, 'XAU/USD'],
+  [/\bbrent\b|\boil\b|\bpetrol\b/i, 'BRENT'],
+  [/\busd\/try\b|\bdolar\/tl\b/i, 'USD/TRY'],
+  [/\beur\/usd\b/i, 'EUR/USD'],
+];
+
+function matchSymbols(text: string): string[] {
+  const matched: string[] = [];
+  for (const [re, sym] of KEYWORD_SYMBOL_MAP) {
+    if (re.test(text) && !matched.includes(sym)) {
+      matched.push(sym);
+      if (matched.length >= 3) break;
+    }
+  }
+  return matched;
+}
+
 async function fetchRssSource(source: NewsSource, limit: number): Promise<NewsItem[]> {
-  const xml = await fetchText(source.url, 10000);
-  if (!xml) return [];
-  const items = parseRss(xml);
+  let items: RawRssItem[] | null = await fetchRssViaRss2Json(source.url, 7000);
+  if (!items || items.length === 0) {
+    const xml = await fetchXmlText(source.url, 8000);
+    if (xml) items = parseRss(xml);
+  }
+  if (!items || items.length === 0) return [];
+
   const out: NewsItem[] = [];
   const nowMs = Date.now();
   for (const r of items.slice(0, limit)) {
     let time = nowMs;
     try { const d = new Date(r.pubDate); if (!Number.isNaN(d.getTime())) time = d.getTime(); } catch { /* use now */ }
+    const combined = `${r.title} ${r.description}`;
+    const srcName = r.sourceName || source.name;
     out.push({
-      id: `rss-${source.name}-${Math.abs(hashStr(r.title + r.link))}`,
-      source: source.name,
-      tag: tagByKeywords(`${r.title} ${r.description}`),
+      id: `rss-${srcName}-${Math.abs(hashStr(r.title + r.link))}`,
+      source: srcName,
+      tag: source.tag === 'Kripto' ? 'Kripto' : tagByKeywords(combined),
       title: r.title,
-      summary: r.description || r.title,
-      sentiment: sentimentOf(`${r.title} ${r.description}`),
+      summary: (r.description && r.description.length > 220 ? r.description.slice(0, 220).trimEnd() + '…' : r.description) || r.title,
+      sentiment: sentimentOf(combined),
       time,
-      symbols: [],
+      symbols: matchSymbols(combined),
       weight: 1,
       url: r.link || undefined,
     });
@@ -281,11 +409,11 @@ function hashStr(s: string): number {
   return h;
 }
 
-/* ============ CryptoCompare (kripto takma manşetler) ============ */
+/* ============ CryptoCompare (kripto manşetleri, CORS açık) ============ */
 
 const tickerPool = SYMBOLS.filter((s) => s.asset === 'kripto' || s.asset === 'hisse');
 
-async function fetchCryptoCompareHeadlines(timeoutMs = 8000): Promise<NewsItem[]> {
+async function fetchCryptoCompareHeadlines(timeoutMs = 7000): Promise<NewsItem[]> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
@@ -293,14 +421,14 @@ async function fetchCryptoCompareHeadlines(timeoutMs = 8000): Promise<NewsItem[]
     if (!res.ok) return [];
     const json: any = await res.json();
     const rows: any[] = Array.isArray(json?.Data) ? json.Data : [];
-    return rows.slice(0, 8).map((r, i) => {
+    return rows.slice(0, 10).map((r, i) => {
       const title: string = r?.title ?? '';
       const body: string = r?.body ?? '';
       const hay = `${title} ${body}`.toUpperCase();
       const matched = tickerPool.filter((s) => hay.includes(s.symbol.split('/')[0])).map((s) => s.symbol).slice(0, 3);
       return {
         id: `cc-${r?.id ?? i}`,
-        source: (r?.source_info?.name || r?.source || 'Kripto Basını') as string,
+        source: (r?.source_info?.name || r?.source || 'CryptoCompare') as string,
         tag: 'Kripto' as NewsTag,
         title,
         summary: body.length > 220 ? body.slice(0, 220).trimEnd() + '…' : body,
@@ -318,37 +446,81 @@ async function fetchCryptoCompareHeadlines(timeoutMs = 8000): Promise<NewsItem[]
   }
 }
 
+async function fetchFromServerApi(force = false, timeoutMs = 8000): Promise<NewsItem[]> {
+  if (typeof window === 'undefined') return [];
+  try {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), timeoutMs);
+    const res = await fetch(`/api/news${force ? '?refresh=1' : ''}`, { signal: ctrl.signal });
+    clearTimeout(t);
+    if (!res.ok) return [];
+    const ct = res.headers.get('content-type') || '';
+    if (!ct.includes('application/json')) return [];
+    const json: any = await res.json();
+    const rows: any[] = Array.isArray(json?.items) ? json.items : [];
+    return rows.map((r, i) => {
+      const title = String(r?.title || '').trim();
+      const summary = String(r?.summary || title).trim();
+      const combined = `${title} ${summary}`;
+      return {
+        id: `srv-${Math.abs(hashStr(title + (r?.url || i)))}`,
+        source: String(r?.source || 'Finans Basını'),
+        tag: (r?.forceTag === 'Kripto' ? 'Kripto' : tagByKeywords(combined)) as NewsTag,
+        title,
+        summary,
+        sentiment: sentimentOf(combined),
+        time: typeof r?.time === 'number' && Number.isFinite(r.time) ? r.time : Date.now(),
+        symbols: matchSymbols(combined),
+        weight: 1,
+        url: typeof r?.url === 'string' && r.url ? r.url : undefined,
+      };
+    }).filter((x) => x.title);
+  } catch {
+    return [];
+  }
+}
+
+let liveCache: { at: number; items: NewsItem[] } = { at: 0, items: [] };
+const LIVE_CACHE_TTL = 60_000;
+
 /**
- * Canlı manşetleri çek: RSS finans kaynakları (paralel) + CryptoCompare (kripto takma).
- * Hiçbir kaynaktan veri gelmezse boş dizi döner — çağrıcının StockAI Bülten ile doldurmasını sağlar.
- * Asla hata fırlatmaz, asla "ulaşılmadı" mesajı göstermez.
+ * Canlı manşetleri çek:
+ * 1) /api/news (Vercel Serverless / Vite dev proxy — CORS yok, tüm kaynaklar)
+ * 2) Sunucu cevabı boşsa tarayıcı tarafı: RSS (rss2json + CORS proxy zinciri) + CryptoCompare
+ * Hata fırlatmaz; önbellek desteklidir.
  */
-export async function fetchLiveHeadlines(perSource = 5, maxTotal = 20, timeoutMs = 15000): Promise<NewsItem[]> {
-  const rssResults = await Promise.allSettled(NEWS_SOURCES.map((s) => fetchRssSource(s, perSource)));
-  let items: NewsItem[] = [];
-  for (const res of rssResults) {
-    if (res.status === 'fulfilled') items = items.concat(res.value);
+export async function fetchLiveHeadlines(perSource = 6, maxTotal = 45, timeoutMs = 12000, force = false): Promise<NewsItem[]> {
+  if (!force && liveCache.items.length > 0 && Date.now() - liveCache.at < LIVE_CACHE_TTL) {
+    return liveCache.items.slice(0, maxTotal);
   }
 
-  try {
-    const cc = await Promise.race([
-      fetchCryptoCompareHeadlines(timeoutMs),
-      new Promise<NewsItem[]>((resolve) => setTimeout(() => resolve([]), timeoutMs)),
+  let items: NewsItem[] = await fetchFromServerApi(force, timeoutMs);
+
+  // Sunucu ucu yoksa veya boş döndüyse doğrudan tarayıcı kaynaklarını paralel çalıştır
+  if (items.length === 0) {
+    const [rssResults, cc] = await Promise.all([
+      Promise.allSettled(NEWS_SOURCES.map((s) => fetchRssSource(s, perSource))),
+      fetchCryptoCompareHeadlines(timeoutMs).catch(() => [] as NewsItem[]),
     ]);
+    for (const res of rssResults) {
+      if (res.status === 'fulfilled') items = items.concat(res.value);
+    }
     items = items.concat(cc);
-  } catch { /* ignore */ }
+  }
 
   const seen = new Set<string>();
   const unique: NewsItem[] = [];
   for (const it of items) {
     const key = it.title.toLowerCase().replace(/\s+/g, ' ').trim();
-    if (seen.has(key)) continue;
+    if (!key || seen.has(key)) continue;
     seen.add(key);
     unique.push(it);
   }
 
   unique.sort((a, b) => b.time - a.time);
-  return unique.slice(0, maxTotal);
+  const sliced = unique.slice(0, maxTotal);
+  if (sliced.length > 0) liveCache = { at: Date.now(), items: sliced };
+  return sliced;
 }
 
 export function formatRelativeTime(unixMs: number): string {
