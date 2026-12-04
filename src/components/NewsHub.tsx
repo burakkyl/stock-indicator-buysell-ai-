@@ -84,7 +84,8 @@ export default function NewsHub({ rows, tf, onOpenSymbol }: { rows: NewsSourceRo
   return (
     <div className="news-hub">
       <h1 className="page-title">Piyasa Haberleri</h1>
-      <p className="page-hint">Gerçek manşetler (canlı kaynaklar) ve StockAI Bülten kalemleri tek zamansal akışta. Her kartın yanındaki kaynak etiketi, haberin nereye ait olduğunu gösterir: AI bülteni kalemleri taranan piyasa verisinden üretilir; manşetler orijinal kaynak siteden gelir ve bağlantısıyla birlikte durur. AI, haberi uydurmaz.</p>
+      <p className="page-hint">Gerçek finans manşetleri (Reuters, MarketWatch, CNBC, Yahoo Finance) ve StockAI Bülten kalemleri tek zamansal akışta. Her kartın yanındaki kaynak etiketi nereden geldiğini gösterir: AI bülteni kalemleri taranan piyasa verisinden üretilir; manşetler orijinal kaynak siteden gelir. AI, haberi uydurmaz.</p>
+      <p className="muted small" style={{ marginTop: 8 }}>Takip edilen kaynaklar: <strong>Reuters · MarketWatch · CNBC · Yahoo Finance · CryptoCompare</strong> — CryptoCompare yalnızca kripto-kategori manşetler içindir; diğerleri genel finans.</p>
 
       <div className="tf-row" role="tablist" aria-label="Varlık sınıfı filtresi">
         {(['tümü', 'Kripto', 'Forex', 'Hisse', 'Emtia', 'Endeks', 'Genel'] as Filter[]).map((f) => (
