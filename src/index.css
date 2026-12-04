@@ -299,6 +299,10 @@ body {
 .pulse-note { font-size: 8.5px; color: var(--muted); margin-top: 9px; line-height: 1.5; }
 .pulse-error { font-size: 10.5px; color: #6b5510; background: #fdf6e3; border: 1px solid #ecd9a0; padding: 10px 12px; border-radius: 10px; line-height: 1.5; }
 .pulse-error a { color: var(--accent); font-weight: 700; }
+
+/* ===== Fırsat kartı içi sparkline ===== */
+.opp-sparkline { width: 100%; height: 26px; margin: 8px 0 4px; }
+.market-sparkline { width: 64px; height: 14px; margin-top: 4px; }
 .pulse-tag { font-size: 7.5px; font-weight: 800; letter-spacing: 0.8px; color: #6b5510; background: #fdf6e3; border: 1px solid #ecd9a0; border-radius: 6px; padding: 1px 6px; margin-top: 2px; display: inline-block; }
 
 /* ===== Piyasa Güveni endeksi (0-100, kendi verimizle) ===== */

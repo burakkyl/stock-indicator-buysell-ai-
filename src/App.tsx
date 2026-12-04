@@ -11,6 +11,7 @@ import { marketStatus, isMarketOpen } from './lib/marketHours';
 import SymbolDetail, { type OverlayVisibility } from './components/SymbolDetail';
 import RatingGauge from './components/RatingGauge';
 import RatingPill from './components/RatingPill';
+import Sparkline from './components/Sparkline';
 import NewsHub, { NewsCard } from './components/NewsHub';
 import Tour, { hasSeenTour } from './components/Tour';
 import CryptoPulse from './components/CryptoPulse';
@@ -333,6 +334,7 @@ export default function App() {
               <div className="market-row-id">
                 <strong>{r.def.symbol}</strong>
                 <span className="muted">{r.def.name}</span>
+                <div className="market-sparkline"><Sparkline prices={r.candles.map((c) => c.close)} width={64} height={14} color={(r.changePct ?? 0) >= 0 ? '#0f7a4d' : '#b4233a'} /></div>
               </div>
               <div className="market-row-mid">
                 <span className={`mono market-price ${(r.changePct ?? 0) >= 0 ? 'up' : 'down'}`}>{fmtPrice(r.signal.price)}</span>
@@ -564,6 +566,7 @@ export default function App() {
                     <span className="price">{fmtPrice(r.signal.price)} {r.def.currency}</span>
                     <span className={r.changePct !== null && r.changePct >= 0 ? 'up' : 'down'}>{r.changePct !== null ? `%${fmt(r.changePct)}` : ''}</span>
                   </div>
+                  <div className="opp-sparkline"><Sparkline prices={r.candles.map((c) => c.close)} color={r.changePct !== null && r.changePct >= 0 ? '#0f7a4d' : '#b4233a'} /></div>
                   <div className="meter"><i style={{ width: `${r.signal.confidence}%`, background: actionColor(r.signal.action) }} /></div>
                   <div className="muted small">Güven %{r.signal.confidence} • Skor {r.signal.score} • SL {fmtPrice(r.signal.stopLoss)} • TP {fmtPrice(r.signal.takeProfit)}</div>
                 </button>

@@ -4,10 +4,12 @@ import { SYMBOLS } from './data';
 /**
  * Haber motoru — üç kaynak:
  * 1) AI Piyasa Bülteni: taranan canlı/simüle veriden masabaşı bülteni üretilir (yerel, her zaman çalışır).
- * 2) Gerçek finans manşetleri: Haber RSS akışlarından (Reuters, MarketWatch, CNBC, Yahoo Finance)
- *    CORS proxy üzerinden çekilir, varlık sınıfına göre etiketlenir. Anahtar gerektirmez.
+ * 2) Gerçek finans manşetleri: RSS akışlarından (Reuters, MarketWatch, CNBC, Yahoo Finance, Investing.com, Bloomberg).
+ *    Önce doğrudan fetch denenir (bazı akışlar CORS başlığı ile gelir), olmazsa CORS proxy zinciriyle denenir.
+ *    Anahtar gerektirmez.
  * 3) CryptoCompare: kripto ölü haberi (takma, isteğe bağlı).
- * AI, haberi uydurmaz; manşetler orijinal kaynaktan gelir.
+ * AI, haberi uydurmaz; manşetler orijinal kaynaktan gelir. Hiçbir harici kaynak yanıt vermese bile
+ * StockAI Bülten devrede kalır — kullanıcı asla boş bir akış veya hata mesajı görmez.
  */
 
 export type NewsSentiment = 'positive' | 'negative' | 'neutral';
@@ -144,10 +146,10 @@ export function generateMarketBrief(rows: NewsSourceRow[], tf: Timeframe): NewsI
     .slice(0, 12);
 }
 
-/* ============ Gerçek finans manşetleri (RSS + CORS proxy, anahtarsız) ============ */
+/* ============ Gerçek finans manşetleri (RSS, doğrudan + CORS proxy fallback) ============ */
 
-const POSITIVE = ['surge', 'jump', 'rally', 'breakout', 'soar', 'gain', 'record', 'beat', 'upgrade', 'bullish', 'approval', 'partnership', 'adoption', 'outperform', 'tops', 'hits high', 'rise', 'rises', 'climb', 'climbs', 'jumps', 'gains', 'record high'];
-const NEGATIVE = ['plunge', 'crash', 'slump', 'fall', 'tumble', 'miss', 'downgrade', 'bearish', 'sell-off', 'selloff', 'hack', 'exploit', 'lawsuit', 'sec rejects', 'liquidation', 'outflow', 'underperform', 'drop', 'drops', 'falls', 'decline', 'declines', 'cut', 'cuts', 'worry', 'worries', 'risk', 'risks', 'concern', 'concerns'];
+const POSITIVE = ['surge', 'jump', 'rally', 'breakout', 'soar', 'gain', 'record', 'beat', 'upgrade', 'bullish', 'approval', 'partnership', 'adoption', 'outperform', 'tops', 'hits high', 'rise', 'rises', 'climb', 'climbs', 'jumps', 'gains', 'record high', 'boost', 'beats', 'soars', 'climbs', 'up', 'higher'];
+const NEGATIVE = ['plunge', 'crash', 'slump', 'fall', 'tumble', 'miss', 'downgrade', 'bearish', 'sell-off', 'selloff', 'hack', 'exploit', 'lawsuit', 'sec rejects', 'liquidation', 'outflow', 'underperform', 'drop', 'drops', 'falls', 'decline', 'declines', 'cut', 'cuts', 'worry', 'worries', 'risk', 'risks', 'concern', 'concerns', 'down', 'lower', 'slides', 'sinks'];
 
 export function sentimentOf(text: string): NewsSentiment {
   const t = text.toLowerCase();
@@ -185,31 +187,53 @@ const NEWS_SOURCES: NewsSource[] = [
   { url: 'https://feeds.marketwatch.com/marketwatch/topstories/', tag: 'Genel', name: 'MarketWatch' },
   { url: 'https://www.cnbc.com/id/100003114/device/rss/rss.html', tag: 'Genel', name: 'CNBC' },
   { url: 'https://feeds.finance.yahoo.com/rss/2.0/headline', tag: 'Genel', name: 'Yahoo Finance' },
+  { url: 'https://www.investing.com/rss/news.rss', tag: 'Genel', name: 'Investing.com' },
+  { url: 'https://www.bloomberg.com/feed/podcasts/etf-report.xml', tag: 'Genel', name: 'Bloomberg' },
 ];
 
 const CORS_PROXIES = [
   (u: string) => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`,
   (u: string) => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(u)}`,
+  (u: string) => `https://corsproxy.io/?url=${encodeURIComponent(u)}`,
 ];
 
 const UA = 'Mozilla/5.0 (compatible; StockAI/1.0; +https://stock-indicator-buysell-ai.vercel.app)';
 
-async function fetchViaProxy(url: string, timeoutMs = 10000): Promise<string | null> {
+/** Bir URL'den metin çeker: önce doğrudan (bazı RSS CORS başlığı verir), sonra proxy zinciri. */
+async function fetchText(url: string, timeoutMs = 10000): Promise<string | null> {
+  // 1) Doğrudan dene (CORS başlığı olan akışlar için)
+  try {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), timeoutMs);
+    const res = await fetch(url, {
+      signal: ctrl.signal,
+      headers: { 'Accept': 'application/xml, text/xml, text/rss+xml, */*', 'User-Agent': UA },
+      mode: 'cors',
+    });
+    clearTimeout(t);
+    if (res.ok) {
+      const text = await res.text();
+      const trimmed = text.trim();
+      if (trimmed.length > 0 && (trimmed.startsWith('<') || trimmed.includes('<item') || trimmed.includes('<rss'))) return trimmed;
+    }
+  } catch { /* devam et */ }
+
+  // 2) Proxy zinciri
   for (const makeProxy of CORS_PROXIES) {
     try {
       const ctrl = new AbortController();
       const t = setTimeout(() => ctrl.abort(), timeoutMs);
       const res = await fetch(makeProxy(url), {
         signal: ctrl.signal,
-        headers: { 'Accept': 'application/xml, text/xml, */*', 'User-Agent': UA },
+        headers: { 'Accept': 'application/xml, text/xml, text/rss+xml, */*', 'User-Agent': UA },
       });
       clearTimeout(t);
       if (res.ok) {
         const text = await res.text();
         const trimmed = text.trim();
-        if (trimmed.length > 0 && (trimmed.startsWith('<') || trimmed.includes('<item'))) return trimmed;
+        if (trimmed.length > 0 && (trimmed.startsWith('<') || trimmed.includes('<item') || trimmed.includes('<rss'))) return trimmed;
       }
-    } catch { /* try next proxy */ }
+    } catch { /* bir sonraki proxy */ }
   }
   return null;
 }
@@ -217,17 +241,17 @@ async function fetchViaProxy(url: string, timeoutMs = 10000): Promise<string | n
 function tagByKeywords(text: string): NewsTag {
   const t = text.toLowerCase();
   if (/bitcoin|btc |ethereum|eth$|crypto|coinbase|binance|altcoin|btc\/|eth\/|dogecoin|solana|xrp|ada|avalanche|chainlink/.test(t)) return 'Kripto';
-  if (/petrol|altın|gümüş|bakır|doğalgaz|brent|wti|gold|oil|copper|silver|natural gas|eminia|commodity/.test(t)) return 'Emtia';
+  if (/petrol|altın|gümüş|bakır|doğalgaz|brent|wti|gold|oil|copper|silver|natural gas|commodity/.test(t)) return 'Emtia';
   if (/s&p|nasdaq|dow jones|dax|ftse|nikkei|endeks|bist|xetra|euronext|lse|tse|index|pmi|inflasyon|faiz|merkez bankası|fed|ecb|euro|dolar|sterlin|yen|forex|EUR\/USD|GBP\/USD|USD\/TRY|exchange rate|kur/.test(t)) {
     if (/s&p|nasdaq|dow jones|dax|ftse|nikkei|endeks|bist|xetra|euronext|lse|tse|index/.test(t)) return 'Endeks';
     return 'Forex';
   }
-  if (/hisse|şirket|şirketler|earnings|shares|stock|hisseler|apple|tesla|microsoft|amazon|nvidia|google|alphabet|meta|netflix|disney|intel|cisco|visa|mastercard|jpmorgan|walmart|akbank|garanti|iş bankası|turkcell|thya|aselsan|bim|tüpraş|sise|ford otosan|tofaş|pegasus|yapı kredi|halkbank|ereğli|koza altın|doğuş holding/.test(t)) return 'Hisse';
+  if (/hisse|şirket|şirketler|earnings|shares|stock|hisseler|apple|tesla|microsoft|amazon|nvidia|google|alphabet|meta|netflix|disney|intel|cisco|visa|mastercard|jpmorgan|walmart|akbank|garanti|iş bankası|turkcell|thya|aselsan|bim|tüpraş|sise|ford otosan|tofaş|pegasus|yapı kredi|halkbank|ereğli|koza altın|doğuş holding|sahol|kchol|ulker|sasa|cimsa|akcns|isgyo/.test(t)) return 'Hisse';
   return 'Genel';
 }
 
 async function fetchRssSource(source: NewsSource, limit: number): Promise<NewsItem[]> {
-  const xml = await fetchViaProxy(source.url);
+  const xml = await fetchText(source.url, 10000);
   if (!xml) return [];
   const items = parseRss(xml);
   const out: NewsItem[] = [];
@@ -295,18 +319,17 @@ async function fetchCryptoCompareHeadlines(timeoutMs = 8000): Promise<NewsItem[]
 }
 
 /**
- * Canlı manşetleri çek: RSS finans kaynakları (parallel) + CryptoCompare (kripto takma).
- * Her kaynaktan `perSource` kadar, en fazla `maxTotal` döner.
+ * Canlı manşetleri çek: RSS finans kaynakları (paralel) + CryptoCompare (kripto takma).
+ * Hiçbir kaynaktan veri gelmezse boş dizi döner — çağrıcının StockAI Bülten ile doldurmasını sağlar.
+ * Asla hata fırlatmaz, asla "ulaşılmadı" mesajı göstermez.
  */
-export async function fetchLiveHeadlines(perSource = 6, maxTotal = 20, timeoutMs = 12000): Promise<NewsItem[]> {
-  // RSS finans manşetleri (paralel)
+export async function fetchLiveHeadlines(perSource = 5, maxTotal = 20, timeoutMs = 15000): Promise<NewsItem[]> {
   const rssResults = await Promise.allSettled(NEWS_SOURCES.map((s) => fetchRssSource(s, perSource)));
   let items: NewsItem[] = [];
   for (const res of rssResults) {
     if (res.status === 'fulfilled') items = items.concat(res.value);
   }
 
-  // CryptoCompare kripto manşetleri (ek) — zaman aşımına düşerse boş dizi
   try {
     const cc = await Promise.race([
       fetchCryptoCompareHeadlines(timeoutMs),
@@ -315,7 +338,6 @@ export async function fetchLiveHeadlines(perSource = 6, maxTotal = 20, timeoutMs
     items = items.concat(cc);
   } catch { /* ignore */ }
 
-  // Dedupe by title (case-insensitive, trimmed)
   const seen = new Set<string>();
   const unique: NewsItem[] = [];
   for (const it of items) {
