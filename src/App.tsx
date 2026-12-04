@@ -10,9 +10,11 @@ import { cachedTfVerdicts } from './lib/multiTf';
 import { marketStatus, isMarketOpen } from './lib/marketHours';
 import SymbolDetail, { type OverlayVisibility } from './components/SymbolDetail';
 import RatingGauge from './components/RatingGauge';
+import RatingPill from './components/RatingPill';
 import NewsHub, { NewsCard } from './components/NewsHub';
 import Tour, { hasSeenTour } from './components/Tour';
 import CryptoPulse from './components/CryptoPulse';
+import { computeMarketConfidence, type BreadthRow } from './lib/fearGreed';
 
 type Tab = 'home' | 'hisse' | 'kripto' | 'forex' | 'emtia' | 'endeks' | 'signals' | 'ai' | 'news' | 'watch';
 type MarketTab = 'hisse' | 'kripto' | 'forex' | 'emtia' | 'endeks';
@@ -34,12 +36,35 @@ function actionColor(a: string) {
 const MARKET_META: Record<MarketTab, { icon: string; title: string; desc: string; empty: string }> = {
   hisse: { icon: 'H', title: 'Hisseler', desc: 'ABD, Borsa İstanbul, Almanya (XETRA), Fransa (Euronext), İngiltere (LSE) ve Japonya (TSE) büyükleri — fiyat, değişim, 5/5 AI puanı tek satırda.', empty: 'Hisse verisi yükleniyor…' },
   kripto: { icon: 'K', title: 'Kripto Paralar', desc: 'Bitcoin, Ethereum ve büyük coinler — Binance canlı verisiyle (mümkünse).', empty: 'Kripto verisi yükleniyor…' },
-  forex: { icon: 'F', title: 'Forex', desc: 'EUR/USD, GBP/USD, USD/JPY, USD/TRY, EUR/TRY — majör pariteler.', empty: 'Forex verisi yükleniyor…' },
+  forex: { icon: 'F', title: 'Forex', desc: 'EUR/USD, GBP/USD, USD/JPY, USD/TRY, EUR/TRY ve EUR/JPY, GBP/JPY, AUD/USD — majör ve çapraz pariteler.', empty: 'Forex verisi yükleniyor…' },
   emtia: { icon: 'E', title: 'Emtialar', desc: 'Altın, gümüş, Brent ve WTI petrol, doğalgaz, bakır — güvenli liman ve enerji nabzı.', empty: 'Emtia verisi yükleniyor…' },
   endeks: { icon: 'EN', title: 'Dünya Endeksleri', desc: 'S&P 500, Nasdaq, DAX, CAC 40, FTSE 100, Euro Stoxx 50 ve Nikkei 225 — dünya borsalarının barometresi.', empty: 'Endeks verisi yükleniyor…' },
 };
 
-interface ScanRow { def: SymbolDef; candles: Candle[]; signal: SignalResult; changePct: number | null; rsi: number | null; adx: number | null; volumeRatio: number | null; atrPct: number | null }
+type MarketPlace = 'tümü' | 'bist' | 'us' | 'xetra' | 'euronext' | 'lse' | 'tse';
+
+const MARKET_FILTERS: Record<MarketTab, { label: string; value: MarketPlace }[]> = {
+  hisse: [
+    { label: 'Tümü', value: 'tümü' },
+    { label: 'BIST', value: 'bist' },
+    { label: 'ABD', value: 'us' },
+    { label: 'Almanya', value: 'xetra' },
+    { label: 'Fransa', value: 'euronext' },
+    { label: 'İngiltere', value: 'lse' },
+    { label: 'Japonya', value: 'tse' },
+  ],
+  endeks: [
+    { label: 'Tümü', value: 'tümü' },
+    { label: 'ABD', value: 'us' },
+    { label: 'Almanya', value: 'xetra' },
+    { label: 'Fransa', value: 'euronext' },
+    { label: 'İngiltere', value: 'lse' },
+    { label: 'Japonya', value: 'tse' },
+  ],
+  forex: [], emtia: [], kripto: [],
+};
+
+interface ScanRow { def: SymbolDef; candles: Candle[]; signal: SignalResult; changePct: number | null; rsi: number | null; adx: number | null; volumeRatio: number | null; atrPct: number | null; ema50: number | null }
 interface AlignmentEntry { def: SymbolDef; buyCount: number; sellCount: number; strength: number }
 
 function NavGlyph({ name }: { name: string }) {
@@ -68,6 +93,7 @@ export default function App() {
   const [show, setShow] = useState<OverlayVisibility>({ ema: true, bb: true, vwap: false, ichimoku: false, sar: false });
   const [assetFilter, setAssetFilter] = useState<'tümü' | AssetClass>('tümü');
   const [signalFilter, setSignalFilter] = useState<'tümü' | 'AL' | 'SAT'>('tümü');
+  const [marketFilter, setMarketFilter] = useState<MarketPlace>('tümü');
   const [search, setSearch] = useState('');
   const [align, setAlign] = useState<Record<string, AlignmentEntry>>({});
   const [detailOpen, setDetailOpen] = useState(false);
@@ -111,7 +137,7 @@ export default function App() {
         const { candles: c } = await loadCandles(d, tf);
         const s = generateSignal(c);
         const ind = computeIndicators(c);
-        return { def: d, candles: c, signal: s, changePct: ind.changePct, rsi: ind.rsi, adx: ind.adx, volumeRatio: ind.volumeRatio, atrPct: ind.atrPct } as ScanRow;
+        return { def: d, candles: c, signal: s, changePct: ind.changePct, rsi: ind.rsi, adx: ind.adx, volumeRatio: ind.volumeRatio, atrPct: ind.atrPct, ema50: ind.ema50 } as ScanRow;
       }));
       rows.push(...results);
       i += 6;
@@ -160,6 +186,12 @@ export default function App() {
     }
     return [...t];
   }, [now]);
+  const breadthRows = useMemo<BreadthRow[]>(() => openRows.map((r) => ({
+    symbol: r.def.symbol, asset: r.def.asset,
+    closeAboveEMA50: r.ema50 !== null && r.signal.price > r.ema50,
+    rsi: r.rsi, changePct: r.changePct, score: r.signal.score,
+  })), [openRows]);
+  const confidence = useMemo(() => computeMarketConfidence(breadthRows), [breadthRows]);
   const opportunities = useMemo(
     () => [...openRows].filter((r) => r.signal.action !== 'BEKLE').sort((a, b) => b.signal.confidence - a.signal.confidence).slice(0, 4),
     [openRows]
@@ -172,6 +204,20 @@ export default function App() {
       if (rows.length) return [...rows].sort((a, b) => a.signal.price - b.signal.price).slice(0, 5);
     }
     return [];
+  }, [openRows]);
+  const homeSummary = useMemo(() => {
+    const rows = openRows;
+    const buy = rows.filter((r) => r.signal.action.includes('AL')).length;
+    const sell = rows.filter((r) => r.signal.action.includes('SAT')).length;
+    const neu = rows.length - buy - sell;
+    const pct = (n: number) => rows.length ? Math.round((n / rows.length) * 100) : 0;
+    let direction: 'yüksek' | 'temkinli' | 'kaçış' = 'temkinli';
+    const threshold = Math.max(4, Math.round(rows.length * 0.15));
+    if (buy - sell >= threshold) direction = 'yüksek';
+    else if (sell - buy >= threshold) direction = 'kaçış';
+    const strongest = rows.length ? [...rows].sort((a, b) => b.signal.score - a.signal.score)[0] : null;
+    const riskiest = rows.length ? [...rows].sort((a, b) => a.signal.score - b.signal.score)[0] : null;
+    return { rows: rows.length, buy, sell, neu, pctBuy: pct(buy), pctSell: pct(sell), pctNeu: pct(neu), direction, strongest, riskiest };
   }, [openRows]);
   const filteredScan = useMemo(() => {
     let rows = scan;
@@ -239,7 +285,9 @@ export default function App() {
 
   const renderMarketPage = (cat: MarketTab) => {
     const meta = MARKET_META[cat];
-    const rows = ranked.filter((r) => r.def.asset === cat as AssetClass);
+    let rows = ranked.filter((r) => r.def.asset === cat as AssetClass);
+    const mFilters = MARKET_FILTERS[cat];
+    if (mFilters.length && marketFilter !== 'tümü') rows = rows.filter((r) => r.def.exchange === marketFilter);
     const ups = rows.filter((r) => (r.changePct ?? 0) >= 0).length;
     const downs = rows.length - ups;
     const avg = rows.length ? rows.reduce((a, r) => a + (r.changePct ?? 0), 0) / rows.length : 0;
@@ -260,6 +308,13 @@ export default function App() {
           <div className="stat-cell"><span className="stat-num down mono">{downs}</span><span className="muted small">Düşen</span></div>
           <div className="stat-cell"><span className={`stat-num mono ${avg >= 0 ? 'up' : 'down'}`}>%{fmt(avg)}</span><span className="muted small">Ortalama</span></div>
         </div>
+        {mFilters.length && (
+          <div className="tf-row" style={{ marginTop: 4 }}>
+            {mFilters.map((f) => (
+              <button key={f.value} className={marketFilter === f.value ? 'chip active' : 'chip'} onClick={() => setMarketFilter(f.value)}>{f.label}</button>
+            ))}
+          </div>
+        )}
         <div className="tf-row" style={{ marginTop: 4 }}>
           {TIMEFRAMES.map((t) => (
             <button key={t.id} className={tf === t.id ? 'chip active' : 'chip'} onClick={() => setTf(t.id)}>{t.label}</button>
@@ -285,9 +340,7 @@ export default function App() {
               </div>
               <div className="market-row-right">
                 {!isMarketOpen(r.def, now) && <span className="pill sm closed-pill">Kapalı</span>}
-                <span className="pill sm" style={{ background: r.rating.band.color + '22', color: r.rating.band.color }}>
-                  {r.rating.value.toLocaleString('tr-TR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}/5
-                </span>
+                <RatingPill value={r.rating.value} />
                 <span className="pill sm" style={{ color: actionColor(r.signal.action) }}>{r.signal.action}</span>
               </div>
             </button>
@@ -362,6 +415,82 @@ export default function App() {
               </div>
             </section>
 
+            {confidence && (
+              <section className="conf-panel" aria-label="Piyasa güveni endeksi">
+                <div className="conf-head">
+                  <div>
+                    <span className="conf-title">Piyasa Güveni</span>
+                    <span className="conf-sub">StockAI Piyasa Güveni · 0–100 · açık piyasalar üzerinden hesaplanır</span>
+                  </div>
+                  <div className="conf-value" style={{ color: confidence.color }}>{confidence.value}</div>
+                  <span className="conf-pill" style={{ background: confidence.color + '22', color: confidence.color, border: `1px solid ${confidence.color}55` }}>{confidence.label}</span>
+                </div>
+                <div className="conf-meters">
+                  <div className="conf-meter">
+                    <span className="conf-meter-label">EMA50\'nin üzerinde</span>
+                    <span className="conf-meter-bar"><span style={{ width: `${confidence.components.breadth}%`, background: confidence.color }} /></span>
+                    <span className="conf-meter-num">{confidence.components.breadth}%</span>
+                  </div>
+                  <div className="conf-meter">
+                    <span className="conf-meter-label">Ortalama RSI</span>
+                    <span className="conf-meter-bar"><span style={{ width: `${confidence.components.rsi}%`, background: confidence.color }} /></span>
+                    <span className="conf-meter-num">{confidence.components.rsi}</span>
+                  </div>
+                  <div className="conf-meter">
+                    <span className="conf-meter-label">Yön (değişim)</span>
+                    <span className="conf-meter-bar"><span style={{ width: `${confidence.components.direction}%`, background: confidence.color }} /></span>
+                    <span className="conf-meter-num">{confidence.components.direction}</span>
+                  </div>
+                  <div className="conf-meter">
+                    <span className="conf-meter-label">Trend yönü (skor)</span>
+                    <span className="conf-meter-bar"><span style={{ width: `${confidence.components.trend}%`, background: confidence.color }} /></span>
+                    <span className="conf-meter-num">{confidence.components.trend}</span>
+                  </div>
+                </div>
+                <p className="conf-note">
+                  Formül: %35 EMA50\'nin üzerinde olan oranı + %25 ortalama RSI + %25 ortalama % değişim + %15 ortalama AI skoru yönü.<br />
+                  0–20 Aşırı Korku · 20–40 Korku · 40–60 Nötr · 60–80 Güven · 80–100 Aşırı Güven. Veri: şu an açık piyasalardaki taranan semboller — harici API yok.
+                </p>
+              </section>
+            )}
+            {homeSummary.rows > 0 && (
+              <section className="summary-panel" aria-label="Piyasa AI özeti">
+                <div className="summary-head">
+                  <span className="summary-title">Piyasanın AI Özeti</span>
+                  <span className="summary-note">{homeSummary.rows} sembol · {tf} vade · açık piyasalar</span>
+                </div>
+                <div className="summary-stats">
+                  <div className={`summary-cell ${homeSummary.pctBuy >= homeSummary.pctSell ? 'up' : 'down'}`}>
+                    <div className="summary-num">%{homeSummary.pctBuy}</div><div className="summary-label">AL</div>
+                  </div>
+                  <div className={`summary-cell ${homeSummary.pctSell >= homeSummary.pctBuy ? 'down' : 'up'}`}>
+                    <div className="summary-num">%{homeSummary.pctSell}</div><div className="summary-label">SAT</div>
+                  </div>
+                  <div className="summary-cell">
+                    <div className="summary-num">%{homeSummary.pctNeu}</div><div className="summary-label">NÖTR</div>
+                  </div>
+                  <div className="summary-cell">
+                    <div className="summary-num">{homeSummary.rows}</div><div className="summary-label">sembol</div>
+                  </div>
+                </div>
+                <div className="summary-bottom">
+                  {(function () {
+                    const d = homeSummary.direction;
+                    const lbl = d === 'yüksek' ? 'Risk iştahı yüksek' : d === 'kaçış' ? 'Riskten kaçış' : 'Temkinli';
+                    const c = d === 'yüksek' ? '#0f7a4d' : d === 'kaçış' ? '#b4233a' : '#5f6f87';
+                    return (
+                      <>
+                        <span className="pill" style={{ background: c + '22', color: c, border: `1px solid ${c}55` }}>{lbl}</span>
+                        <span className="summary-line"><strong>En güçlü kurulum:</strong> {homeSummary.strongest!.def.symbol} — {homeSummary.strongest!.signal.action} (skor {homeSummary.strongest!.signal.score})</span>
+                        <span className="summary-line"><strong>En riskli bölge:</strong> {homeSummary.riskiest!.def.symbol} — {homeSummary.riskiest!.signal.action} (skor {homeSummary.riskiest!.signal.score})</span>
+                      </>
+                    );
+                  })()}
+                </div>
+              </section>
+            )}
+            {homeSummary.rows === 0 && !scanning && <p className="muted">Tarama verisi bekleniyor…</p>}
+
             {/* Hızlı erişim — büyük yuvarlak ikonlar */}
             <div className="quick-actions" aria-label="Hızlı erişim">
               {([
@@ -406,7 +535,7 @@ export default function App() {
 
             {/* Kripto nabzı — kendini 60 sn'de bir günceller */}
             <h2 className="section-title">Kripto Nabzı <small>(7/24 · 60 sn'de bir yenilenir)</small></h2>
-            <CryptoPulse />
+            <CryptoPulse onOpenSymbol={openSymbol} />
 
             <h2 className="section-title">Günün Sinyalleri <small>({tf} vade)</small></h2>
             {scanning && opportunities.length === 0 && (
@@ -426,7 +555,10 @@ export default function App() {
                 <button key={r.def.symbol} className="card opp" onClick={() => openSymbol(r.def.symbol)}>
                   <div className="card-head">
                     <div><strong>{r.def.symbol}</strong><span className="muted">{r.def.name} • {r.def.asset}</span></div>
-                    <span className="pill" style={{ background: actionColor(r.signal.action) + '22', color: actionColor(r.signal.action) }}>{r.signal.action}</span>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+                      <span className="pill" style={{ background: actionColor(r.signal.action) + '22', color: actionColor(r.signal.action) }}>{r.signal.action}</span>
+                      <RatingPill value={computeRating(r.signal).value} />
+                    </div>
                   </div>
                   <div className="price-row">
                     <span className="price">{fmtPrice(r.signal.price)} {r.def.currency}</span>
@@ -444,10 +576,11 @@ export default function App() {
               {cheapest.map((r) => (
                 <button key={r.def.symbol} className="row" onClick={() => openSymbol(r.def.symbol)}>
                   <div><strong>{r.def.symbol}</strong><span className="muted">{r.def.name}</span></div>
-                  <div className="row-right">
-                    <strong>{fmtPrice(r.signal.price)} {r.def.currency}</strong>
-                    <span className="pill sm" style={{ color: actionColor(r.signal.action) }}>{r.signal.action}</span>
-                  </div>
+                <div className="row-right">
+                  <strong>{fmtPrice(r.signal.price)} {r.def.currency}</strong>
+                  <RatingPill value={computeRating(r.signal).value} />
+                  <span className="pill sm" style={{ color: actionColor(r.signal.action) }}>{r.signal.action}</span>
+                </div>
                 </button>
               ))}
             </div>
@@ -516,7 +649,9 @@ export default function App() {
                   <div><strong>{r.def.symbol}{!isMarketOpen(r.def, now) && <em className="closed-inline">KAPALI</em>}</strong><span className="muted">{r.def.name} • {r.def.asset} • güven %{r.signal.confidence}</span></div>
                   <div className="row-right">
                     <strong>{fmtPrice(r.signal.price)}</strong>
+                    <RatingPill value={computeRating(r.signal).value} />
                     <span className="pill sm" style={{ color: actionColor(r.signal.action) }}>{r.signal.action}</span>
+                    {!isMarketOpen(r.def, now) && <span className="pill sm closed-pill">Kapalı</span>}
                   </div>
                 </button>
               ))}
@@ -595,8 +730,11 @@ export default function App() {
                       <strong>{s}</strong>
                       <span className="muted">{r ? `${r.def.name} • ${fmtPrice(r.signal.price)} ${r.def.currency}` : ''}</span>
                     </button>
-                    {!isMarketOpen(SYMBOLS.find((x) => x.symbol === s) || def, now) && <span className="pill sm closed-pill">Kapalı</span>}
-                    {r && <span className="pill sm" style={{ color: actionColor(r.signal.action) }}>{r.signal.action}</span>}
+                    <div className="row-tags">
+                      {!isMarketOpen(SYMBOLS.find((x) => x.symbol === s) || def, now) && <span className="pill sm closed-pill">Kapalı</span>}
+                      {r && <RatingPill value={computeRating(r.signal).value} />}
+                      {r && <span className="pill sm" style={{ color: actionColor(r.signal.action) }}>{r.signal.action}</span>}
+                    </div>
                     <button className="icon-btn" onClick={() => toggleWatch(s)}>✕</button>
                   </div>
                 );
