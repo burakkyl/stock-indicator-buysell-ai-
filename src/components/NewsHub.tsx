@@ -3,14 +3,13 @@ import type { Timeframe } from '../lib/types';
 import { fetchLiveHeadlines, formatRelativeTime, generateMarketBrief, type NewsItem, type NewsSentiment, type NewsTag, type NewsSourceRow } from '../lib/news';
 
 /**
- * Haberler — iki akış:
- *  1) Canlı piyasa manşetleri (CryptoCompare, anahtarsız) — karta dokun → haberin kaynağında tam metni açılır
+ * Haberler — iki akış tek zamansal akışta:
+ *  1) Canlı piyasa manşetleri (Reuters, MarketWatch, CNBC, Yahoo Finance, CryptoCompare) — karta dokun → kaynaktaki tam metni açılır
  *  2) AI Piyasa Bülteni — taranan sembollerin verisinden masabaşı bülteni
- * Akış sayfa kaydırmasıyla uzar; her kart dokunulabilirdir.
+ * Canlı kaynak erişilemezse StockAI Bülten kalemleri devrede kalır; kullanıcı asla boş akış görmez.
  */
 
 type Filter = 'tümü' | NewsTag;
-type LiveStatus = 'loading' | 'ok' | 'unavailable';
 
 function sentimentPill(s: NewsSentiment) {
   if (s === 'positive') return { label: '▲ Pozitif', color: '#0f7a4d' };
@@ -59,15 +58,14 @@ export function NewsCard({ item, onOpenSymbol }: { item: NewsItem; onOpenSymbol:
 export default function NewsHub({ rows, tf, onOpenSymbol }: { rows: NewsSourceRow[]; tf: Timeframe; onOpenSymbol: (s: string) => void }) {
   const [filter, setFilter] = useState<Filter>('tümü');
   const [live, setLive] = useState<NewsItem[]>([]);
-  const [liveStatus, setLiveStatus] = useState<LiveStatus>('loading');
+  const [liveLoaded, setLiveLoaded] = useState(false); // true when fetch has completed (success or empty)
 
   const loadLive = useCallback(() => {
     let alive = true;
-    setLiveStatus('loading');
     fetchLiveHeadlines().then((items) => {
       if (!alive) return;
       setLive(items);
-      setLiveStatus(items.length > 0 ? 'ok' : 'unavailable');
+      setLiveLoaded(true);
     });
     return () => { alive = false; };
   }, []);
@@ -81,11 +79,17 @@ export default function NewsHub({ rows, tf, onOpenSymbol }: { rows: NewsSourceRo
   const applyFilter = (items: NewsItem[]) => (filter === 'tümü' ? items : items.filter((i) => i.tag === filter));
   const filtered = applyFilter(allItems);
 
+  const liveCount = live.filter((i) => i.source !== 'StockAI Bülten').length;
+  const briefCount = brief.length;
+
   return (
     <div className="news-hub">
       <h1 className="page-title">Piyasa Haberleri</h1>
-      <p className="page-hint">Gerçek finans manşetleri (Reuters, MarketWatch, CNBC, Yahoo Finance) ve StockAI Bülten kalemleri tek zamansal akışta. Her kartın yanındaki kaynak etiketi nereden geldiğini gösterir: AI bülteni kalemleri taranan piyasa verisinden üretilir; manşetler orijinal kaynak siteden gelir. AI, haberi uydurmaz.</p>
-      <p className="muted small" style={{ marginTop: 8 }}>Takip edilen kaynaklar: <strong>Reuters · MarketWatch · CNBC · Yahoo Finance · CryptoCompare</strong> — CryptoCompare yalnızca kripto-kategori manşetler içindir; diğerleri genel finans.</p>
+      <p className="page-hint">Gerçek finans manşetleri (Reuters, MarketWatch, CNBC, Yahoo Finance, CryptoCompare) ve StockAI Bülten kalemleri tek zamansal akışta. Her kartın yanındaki kaynak etiketi nereden geldiğini gösterir: AI bülteni kalemleri taranan piyasa verisinden üretilir; manşetler orijinal kaynak siteden gelir. AI, haberi uydurmaz.</p>
+      <p className="muted small" style={{ marginTop: 8 }}>
+        Takip edilen kaynaklar: <strong>Reuters · MarketWatch · CNBC · Yahoo Finance · Investing.com · Bloomberg · CryptoCompare</strong>.{' '}
+        {liveLoaded && liveCount === 0 && <span style={{ color: '#b4233a' }}>Canlı manşetlere şu an ulaşılamıyor — StockAI Bülten kalemleri gösteriliyor.</span>}
+      </p>
 
       <div className="tf-row" role="tablist" aria-label="Varlık sınıfı filtresi">
         {(['tümü', 'Kripto', 'Forex', 'Hisse', 'Emtia', 'Endeks', 'Genel'] as Filter[]).map((f) => (
@@ -100,7 +104,7 @@ export default function NewsHub({ rows, tf, onOpenSymbol }: { rows: NewsSourceRo
         <button className="chip" onClick={loadLive} aria-label="Haberleri yenile">↻ Yenile</button>
       </div>
 
-      {liveStatus === 'loading' && (
+      {!liveLoaded && (
         <div className="news-list" aria-busy="true" aria-label="Haberler yükleniyor">
           {[0, 1, 2].map((i) => (
             <div key={i} className="skeleton-card">
@@ -109,13 +113,6 @@ export default function NewsHub({ rows, tf, onOpenSymbol }: { rows: NewsSourceRo
               <div className="skeleton skeleton-line w-70" />
             </div>
           ))}
-        </div>
-      )}
-
-      {liveStatus === 'unavailable' && filtered.length === 0 && (
-        <div className="news-fallback">
-          <strong>Canlı manşet servisine şu an ulaşılamadı.</strong>
-          <span>Bağlantı düzelince manşetler buraya düşer; StockAI Bülten kalemleri taranan verilerinizden üretilemeye devam ediyor.</span>
         </div>
       )}
 
