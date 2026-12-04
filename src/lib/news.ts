@@ -1,5 +1,6 @@
 import type { SymbolDef, SignalResult, Timeframe, AssetClass } from './types';
 import { SYMBOLS } from './data';
+import { translateTexts } from './i18n';
 
 /**
  * Haber motoru — iki ana katman:
@@ -25,6 +26,9 @@ export interface NewsItem {
   symbols: string[];
   weight: number;
   url?: string;
+  originalTitle?: string;
+  originalSummary?: string;
+  translatedTo?: string;
 }
 
 const TAG_OF: Record<AssetClass, NewsTag> = { kripto: 'Kripto', forex: 'Forex', hisse: 'Hisse', emtia: 'Emtia', endeks: 'Endeks' };
@@ -523,13 +527,49 @@ export async function fetchLiveHeadlines(perSource = 6, maxTotal = 45, timeoutMs
   return sliced;
 }
 
-export function formatRelativeTime(unixMs: number): string {
-  const diff = Date.now() - unixMs;
-  const min = Math.floor(diff / 60000);
-  if (min < 1) return 'şimdi';
-  if (min < 60) return `${min} dk önce`;
-  const hr = Math.floor(min / 60);
-  if (hr < 24) return `${hr} sa önce`;
-  const day = Math.floor(hr / 24);
-  return `${day} g önce`;
+export async function translateNewsItems(items: NewsItem[], lang: string): Promise<NewsItem[]> {
+  if (!items.length || !lang) return items;
+  const titles = items.map((i) => i.originalTitle || i.title);
+  const summaries = items.map((i) => i.originalSummary || i.summary || '');
+  const [trTitles, trSummaries] = await Promise.all([
+    translateTexts(titles, lang),
+    translateTexts(summaries, lang),
+  ]);
+  return items.map((item, idx) => {
+    const origTitle = item.originalTitle || item.title;
+    const origSummary = item.originalSummary ?? item.summary;
+    const nextTitle = trTitles[idx] || origTitle;
+    const nextSummary = trSummaries[idx] || origSummary;
+    const didTranslate = nextTitle !== origTitle || nextSummary !== origSummary;
+    return {
+      ...item,
+      originalTitle: origTitle,
+      originalSummary: origSummary,
+      title: nextTitle,
+      summary: nextSummary,
+      translatedTo: didTranslate ? lang : undefined,
+    };
+  });
+}
+
+export function formatRelativeTime(unixMs: number, lang = 'tr'): string {
+  const diffSec = Math.round((unixMs - Date.now()) / 1000);
+  try {
+    const rtf = new Intl.RelativeTimeFormat(lang, { numeric: 'auto', style: 'short' });
+    if (Math.abs(diffSec) < 60) return rtf.format(0, 'minute');
+    const diffMin = Math.round(diffSec / 60);
+    if (Math.abs(diffMin) < 60) return rtf.format(diffMin, 'minute');
+    const diffHr = Math.round(diffMin / 60);
+    if (Math.abs(diffHr) < 24) return rtf.format(diffHr, 'hour');
+    const diffDay = Math.round(diffHr / 24);
+    return rtf.format(diffDay, 'day');
+  } catch {
+    const min = Math.floor(Math.abs(diffSec) / 60);
+    if (min < 1) return 'şimdi';
+    if (min < 60) return `${min} dk önce`;
+    const hr = Math.floor(min / 60);
+    if (hr < 24) return `${hr} sa önce`;
+    const day = Math.floor(hr / 24);
+    return `${day} g önce`;
+  }
 }

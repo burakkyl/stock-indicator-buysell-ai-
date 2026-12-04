@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { translateTexts } from '../lib/i18n';
 
 /**
  * İlk açılış rehberi — 4 adımda uygulamayı anlatır; üstteki ? düğmesiyle her zaman tekrar açılır.
@@ -31,10 +32,26 @@ const STEPS = [
   },
 ];
 
-export default function Tour({ onClose }: { onClose: () => void }) {
+export default function Tour({ onClose, lang = 'tr' }: { onClose: () => void; lang?: string }) {
   const [step, setStep] = useState(0);
-  const last = step === STEPS.length - 1;
-  const s = STEPS[step];
+  const [steps, setSteps] = useState(STEPS);
+  useEffect(() => {
+    if (lang === 'tr') { setSteps(STEPS); return; }
+    let alive = true;
+    const flat = STEPS.flatMap((x) => [x.title, x.text]);
+    translateTexts(flat, lang).then((tr) => {
+      if (!alive) return;
+      setSteps(STEPS.map((x, idx) => ({
+        ...x,
+        title: tr[idx * 2] || x.title,
+        text: tr[idx * 2 + 1] || x.text,
+      })));
+    });
+    return () => { alive = false; };
+  }, [lang]);
+
+  const last = step === steps.length - 1;
+  const s = steps[step];
 
   const finish = () => { markTourSeen(); onClose(); };
 

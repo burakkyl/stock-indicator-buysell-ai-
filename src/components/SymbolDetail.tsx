@@ -8,6 +8,7 @@ import { generateSignal } from '../lib/signals';
 import { fetchFundamentals, fmtMarketCap, type StockFundamentals } from '../lib/fundamentals';
 import { calcPositionSizing } from '../lib/portfolio';
 import { ALERT_KIND_LABEL, type AlertKind, type PriceAlert } from '../lib/alerts';
+import { translateAIReport, translateSignalAction, type UiDict } from '../lib/i18n';
 import CandleChart from './CandleChart';
 import RatingGauge from './RatingGauge';
 
@@ -112,14 +113,23 @@ interface Props {
   alerts: PriceAlert[];
   onAddAlert: (kind: AlertKind, targetValue?: number) => void;
   onAddPosition: (qty: number, entryPrice: number, stopLoss: number, takeProfit: number, side: 'LONG' | 'SHORT') => void;
+  lang: string;
+  dict: UiDict;
 }
 
 export default function SymbolDetail({
   symbol, onSymbolChange, tf, onTfChange, candles, source, loading, def,
   signal, ind, ai, show, onToggleShow, watch, onToggleWatch, onOpenAIReport,
-  theme, alerts, onAddAlert, onAddPosition,
+  theme, alerts, onAddAlert, onAddPosition, lang, dict,
 }: Props) {
   const rating = signal ? computeRating(signal) : null;
+  const [translatedAi, setTranslatedAi] = useState<AIReport | null>(ai);
+  useEffect(() => {
+    if (!ai || lang === 'tr') { setTranslatedAi(ai); return; }
+    let alive = true;
+    translateAIReport(ai, lang).then((res) => { if (alive) setTranslatedAi(res); });
+    return () => { alive = false; };
+  }, [ai, lang]);
   const [showAllIndicators, setShowAllIndicators] = useState(true);
   const [showAllVotes, setShowAllVotes] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -177,7 +187,7 @@ export default function SymbolDetail({
     const cmpDef = SYMBOLS.find((x) => x.symbol === compareSym);
     if (!cmpDef) { setCompareCandles(null); return; }
     let alive = true;
-    loadCandles(cmpDef, tf).then(({ candles: c }) => { if (alive) setCompareCandles(c); });
+    loadCandles(cmpDef, tf, { fullHistory: true }).then(({ candles: c }) => { if (alive) setCompareCandles(c); });
     return () => { alive = false; };
   }, [compareSym, tf, symbol]);
 
@@ -279,10 +289,10 @@ export default function SymbolDetail({
 
       {/* Kompakt alarm kurma çekmecesi */}
       {alertOpen && (
-        <div className="inline-drawer fade-up" role="region" aria-label="Fiyat ve sinyal alarmı kur">
+        <div className="inline-drawer fade-up" role="region" aria-label={dict.alertSetupTitle}>
           <div className="inline-drawer-head">
-            <strong>{symbol} için Alarm Kur</strong>
-            {activeAlertsCount > 0 && <span className="pill sm">{activeAlertsCount} aktif</span>}
+            <strong>{symbol} — {dict.alertSetupTitle}</strong>
+            {activeAlertsCount > 0 && <span className="pill sm">{activeAlertsCount}</span>}
           </div>
           <div className="inline-drawer-row">
             <select value={alertKind} onChange={(e) => setAlertKind(e.target.value as AlertKind)} aria-label="Alarm koşulu">
@@ -300,9 +310,9 @@ export default function SymbolDetail({
                 aria-label="Hedef fiyat"
               />
             )}
-            <button className="mini-btn primary" onClick={handleSaveAlert}>Alarm Ekle</button>
+            <button className="mini-btn primary" onClick={handleSaveAlert}>{dict.alertAddBtn}</button>
           </div>
-          {alertSavedNote && <small className="up" style={{ fontWeight: 700 }}>{alertSavedNote} ✓</small>}
+          {alertSavedNote && <small className="up" style={{ fontWeight: 700 }}>{dict.alertSaved} ✓</small>}
         </div>
       )}
 
@@ -341,14 +351,14 @@ export default function SymbolDetail({
           onChange={(e) => setCompareSym(e.target.value)}
           aria-label="Grafikte sembol karşılaştır"
         >
-          <option value="">Karşılaştır: Yok</option>
+          <option value="">{dict.compareNone}</option>
           {COMPARE_SUGGESTIONS.filter((s) => s !== symbol).map((s) => (
             <option key={s} value={s}>vs {s}</option>
           ))}
         </select>
       </div>
 
-      {loading || !signal || !ind || !rating ? <p className="muted">Grafik yükleniyor…</p> : (
+      {loading || !signal || !ind || !rating ? <p className="muted">{dict.loading}</p> : (
         <>
           {/* KOMPAKT KOMUT PANELİ */}
           <div className="cmd-panel">
@@ -357,21 +367,21 @@ export default function SymbolDetail({
                 <span className="cmd-symbol">{def.symbol}<em>{def.name}</em></span>
                 <span className="cmd-price mono">{fmtPrice(signal.price)}<small>{def.currency}</small></span>
                 <span className={`cmd-change mono ${(ind.changePct ?? 0) >= 0 ? 'up' : 'down'}`}>
-                  {(ind.changePct ?? 0) >= 0 ? '▲' : '▼'} %{fmt(Math.abs(ind.changePct ?? 0))} · {!mStatus.open ? 'Kapanış' : source === 'canlı' ? 'Canlı' : 'Simüle'}
+                  {(ind.changePct ?? 0) >= 0 ? '▲' : '▼'} %{fmt(Math.abs(ind.changePct ?? 0))} · {!mStatus.open ? dict.closed : source === 'canlı' ? dict.liveData : dict.simData}
                 </span>
               </div>
               <div className="cmd-action" style={{ color: actionColor(signal.action) }}>
-                <span className="cmd-action-label">SİNYAL</span>
-                {signal.action}
+                <span className="cmd-action-label">{dict.signalLabel}</span>
+                {translateSignalAction(signal.action, dict)}
               </div>
             </div>
             <div className="cmd-sub">
-              <span>Güven <b className="mono">%{signal.confidence}</b></span>
-              <span>Skor <b className="mono">{signal.score > 0 ? '+' : ''}{signal.score}</b></span>
-              <span>Trend <b>{signal.trend}</b></span>
-              <span>Volatilite <b>{signal.volatilityRegime}</b></span>
+              <span>{dict.confidence} <b className="mono">%{signal.confidence}</b></span>
+              <span>{dict.score} <b className="mono">{signal.score > 0 ? '+' : ''}{signal.score}</b></span>
+              <span>{dict.trend} <b>{signal.trend}</b></span>
+              <span>{dict.volatility} <b>{signal.volatilityRegime}</b></span>
             </div>
-            <div className="vote-bar" aria-label={`${signal.bullVotes} alış, ${signal.neutralVotes} nötr, ${signal.bearVotes} satış oyu`}>
+            <div className="vote-bar" aria-label={`${signal.bullVotes} / ${signal.neutralVotes} / ${signal.bearVotes}`}>
               <i className="vote-bull" style={{ width: `${bullPct}%` }} />
               <i className="vote-flat" style={{ width: `${flatPct}%` }} />
               <i className="vote-bear" style={{ width: `${bearPct}%` }} />
@@ -384,15 +394,15 @@ export default function SymbolDetail({
             <RatingGauge rating={rating.value} />
             <div className="sltp-col">
               <div className="sltp-item">
-                <span className="muted small">Stop-Loss</span>
+                <span className="muted small">{dict.stopLoss}</span>
                 <strong className="mono down">{fmtPrice(signal.stopLoss)}</strong>
               </div>
               <div className="sltp-item">
-                <span className="muted small">Take-Profit</span>
+                <span className="muted small">{dict.takeProfit}</span>
                 <strong className="mono up">{fmtPrice(signal.takeProfit)}</strong>
               </div>
               <div className="sltp-item">
-                <span className="muted small">Risk / Ödül</span>
+                <span className="muted small">{dict.riskReward}</span>
                 <strong className="mono">1:{signal.riskReward}</strong>
               </div>
               <div className="sltp-note muted small">{rating.text}</div>
@@ -406,14 +416,15 @@ export default function SymbolDetail({
             theme={theme}
             symbol={def.symbol}
             compare={compareCandles ? { symbol: compareSym, candles: compareCandles } : null}
+            labels={{ recent: dict.recentBars, all: dict.allBars }}
           />
 
-          {/* #6 Temel Analiz Kartı (yalnızca hisse senetleri için, sade) */}
+          {/* #6 Temel Analiz Kartı */}
           {def.asset === 'hisse' && fundamentals && (
             <details className="tool-card" open>
               <summary className="tool-summary">
-                <span>Temel Analiz Özeti</span>
-                <small className="muted">{fundamentals.source === 'canlı' ? 'Yahoo Finans' : 'Fiyat Aralığı'}</small>
+                <span>{dict.fundamentalsTitle}</span>
+                <small className="muted">{fundamentals.source === 'canlı' ? 'Yahoo' : '52H'}</small>
               </summary>
               <div className="fund-grid">
                 <div className="fund-cell"><span>F/K (P/E)</span><strong className="mono">{fmt(fundamentals.pe)}</strong></div>
@@ -440,12 +451,12 @@ export default function SymbolDetail({
             </details>
           )}
 
-          {/* #5 Pozisyon Büyüklüğü & Risk Hesaplayıcı (katlanır, kalabalık yapmaz) */}
+          {/* #5 Pozisyon Büyüklüğü & Risk Hesaplayıcı */}
           {sizing && (
             <details className="tool-card">
               <summary className="tool-summary">
-                <span>Pozisyon & Risk Hesaplayıcı</span>
-                <small className="muted">Lot / Risk:Ödül / Sanal Portföy</small>
+                <span>{dict.riskCalcTitle}</span>
+                <small className="muted">{dict.riskReward}</small>
               </summary>
               <div className="risk-inputs">
                 <label>
@@ -453,19 +464,19 @@ export default function SymbolDetail({
                   <input type="number" min="0" value={balanceInput} onChange={(e) => setBalanceInput(e.target.value)} />
                 </label>
                 <label>
-                  <span>İşlem Riski (%)</span>
+                  <span>Risk (%)</span>
                   <input type="number" min="0.1" max="25" step="0.5" value={riskPctInput} onChange={(e) => setRiskPctInput(e.target.value)} />
                 </label>
               </div>
               <div className="fund-grid">
-                <div className="fund-cell"><span>Önerilen Adet</span><strong className="mono">{sizing.qty}</strong></div>
-                <div className="fund-cell"><span>Pozisyon Tutarı</span><strong className="mono">{fmtPrice(sizing.positionValue)}</strong></div>
-                <div className="fund-cell"><span>Maks. Risk (SL)</span><strong className="mono down">−{fmtPrice(sizing.riskAmount)}</strong></div>
-                <div className="fund-cell"><span>Hedef Kâr (TP)</span><strong className="mono up">+{fmtPrice(sizing.potentialProfit)}</strong></div>
+                <div className="fund-cell"><span>Adet / Lot</span><strong className="mono">{sizing.qty}</strong></div>
+                <div className="fund-cell"><span>Pozisyon</span><strong className="mono">{fmtPrice(sizing.positionValue)}</strong></div>
+                <div className="fund-cell"><span>{dict.stopLoss}</span><strong className="mono down">−{fmtPrice(sizing.riskAmount)}</strong></div>
+                <div className="fund-cell"><span>{dict.takeProfit}</span><strong className="mono up">+{fmtPrice(sizing.potentialProfit)}</strong></div>
               </div>
               <div className="risk-actions">
                 <button className="mini-btn primary" onClick={handleAddPosition} disabled={sizing.qty <= 0}>
-                  + Sanal Portföye Ekle ({signal.action.includes('SAT') ? 'SHORT' : 'LONG'})
+                  {dict.addPortfolio} ({signal.action.includes('SAT') ? 'SHORT' : 'LONG'})
                 </button>
                 {posSavedNote && <small className="up" style={{ fontWeight: 700 }}>{posSavedNote} ✓</small>}
               </div>
@@ -473,24 +484,24 @@ export default function SymbolDetail({
           )}
 
           {/* AI yorumu (özet) */}
-          {ai && (
+          {translatedAi && (
             <div className="ai-inline">
               <div className="ai-inline-head">
-                <h2 className="section-title" style={{ margin: 0 }}>AI Yorumu</h2>
-                <button className="chip" onClick={onOpenAIReport}>Detaylı rapor →</button>
+                <h2 className="section-title" style={{ margin: 0 }}>{dict.aiCommentTitle}</h2>
+                <button className="chip" onClick={onOpenAIReport}>{dict.detailedReport}</button>
               </div>
               <div className="ai-inline-body">
-                <div className="ai-mini-score">{ai.score}<small>/100</small></div>
+                <div className="ai-mini-score">{translatedAi.score}<small>/100</small></div>
                 <div>
                   <div className="ai-inline-verdict">
-                    <strong>{ai.verdict}</strong>
-                    <span className="pill sm">Risk: {ai.riskLevel}</span>
+                    <strong>{translatedAi.verdict}</strong>
+                    <span className="pill sm">{translatedAi.riskLevel}</span>
                   </div>
-                  <p className="muted small" style={{ margin: '6px 0 0', lineHeight: 1.5 }}>{ai.summary}</p>
-                  <p className="ai-suggested">Öneri: {ai.suggestedAction}</p>
+                  <p className="muted small" style={{ margin: '6px 0 0', lineHeight: 1.5 }}>{translatedAi.summary}</p>
+                  <p className="ai-suggested">{translatedAi.suggestedAction}</p>
                   <details className="ai-plan-details">
-                    <summary>Alım bölgesi ve senaryolar (numaralı plan)</summary>
-                    <pre className="plan-text" style={{ marginTop: 8 }}>{ai.planText}</pre>
+                    <summary>{dict.riskReward} Plan</summary>
+                    <pre className="plan-text" style={{ marginTop: 8 }}>{translatedAi.planText}</pre>
                   </details>
                 </div>
               </div>
@@ -500,12 +511,12 @@ export default function SymbolDetail({
           {/* İndikatör paneli */}
           <div className="ind-head">
             <button className="collapse-toggle" style={{ flex: 1, borderTop: '1px solid var(--border)' }} onClick={() => setShowAllIndicators((v) => !v)} aria-expanded={showAllIndicators}>
-              <span className="section-title" style={{ margin: 0 }}>İndikatör Paneli <small>({visibleDefs.length}/{INDICATOR_DEFS.length} gösteriliyor)</small></span>
-              <span className="chev">{showAllIndicators ? '▴ Daralt' : '▾ Göster'}</span>
+              <span className="section-title" style={{ margin: 0 }}>{dict.indPanelTitle} <small>({visibleDefs.length}/{INDICATOR_DEFS.length})</small></span>
+              <span className="chev">{showAllIndicators ? '▴' : '▾'}</span>
             </button>
-            <button className="icon-text-btn" aria-expanded={settingsOpen} aria-controls="ind-settings-panel" onClick={() => setSettingsOpen((v) => !v)} title="Hangi indikatörler görünsün?">
+            <button className="icon-text-btn" aria-expanded={settingsOpen} aria-controls="ind-settings-panel" onClick={() => setSettingsOpen((v) => !v)}>
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" /></svg>
-              Ayarlar
+              {dict.settings}
             </button>
           </div>
           {settingsOpen && (
@@ -545,8 +556,8 @@ export default function SymbolDetail({
 
           {/* İndikatör oyları */}
           <button className="collapse-toggle" onClick={() => setShowAllVotes((v) => !v)} aria-expanded={showAllVotes}>
-            <span className="section-title" style={{ margin: 0 }}>Al / Sat Oyları</span>
-            <span className="chev">{showAllVotes ? '▴ Daralt' : `▾ Tümü (${signal.votes.length})`}</span>
+            <span className="section-title" style={{ margin: 0 }}>{dict.votesTitle}</span>
+            <span className="chev">{showAllVotes ? '▴' : `▾ (${signal.votes.length})`}</span>
           </button>
           <div className="list">
             {visibleVotes.map((x) => (

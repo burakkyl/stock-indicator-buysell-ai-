@@ -5,7 +5,7 @@ import { computeIndicators } from './lib/indicators';
 import { generateSignal } from './lib/signals';
 import { generateAIReport } from './lib/ai';
 import { computeRating } from './lib/rating';
-import { fetchLiveHeadlines, generateMarketBrief, type NewsItem } from './lib/news';
+import { fetchLiveHeadlines, generateMarketBrief, translateNewsItems, type NewsItem } from './lib/news';
 import { cachedTfVerdicts } from './lib/multiTf';
 import { marketStatus, isMarketOpen } from './lib/marketHours';
 import SymbolDetail, { type OverlayVisibility } from './components/SymbolDetail';
@@ -15,9 +15,20 @@ import Sparkline from './components/Sparkline';
 import NewsHub, { NewsCard } from './components/NewsHub';
 import Tour, { hasSeenTour } from './components/Tour';
 import CryptoPulse from './components/CryptoPulse';
+import LanguagePicker from './components/LanguagePicker';
 import { computeMarketConfidence, type BreadthRow } from './lib/fearGreed';
 import { ALERT_KIND_LABEL, evaluateAlerts, loadAlerts, notifyBrowserAlert, saveAlerts, type AlertKind, type PriceAlert } from './lib/alerts';
 import { loadPortfolio, savePortfolio, type PortfolioPosition } from './lib/portfolio';
+import {
+  detectInitialLanguage,
+  ensureUiTranslations,
+  getCachedUiDict,
+  isRtlLanguage,
+  saveLanguage,
+  translateAIReport,
+  translateSignalAction,
+  type UiDict,
+} from './lib/i18n';
 
 type Tab = 'home' | 'hisse' | 'kripto' | 'forex' | 'emtia' | 'endeks' | 'signals' | 'ai' | 'news' | 'watch';
 type MarketTab = 'hisse' | 'kripto' | 'forex' | 'emtia' | 'endeks';
@@ -175,8 +186,21 @@ export default function App() {
   const [liveNews, setLiveNews] = useState<NewsItem[]>([]);
   useEffect(() => { fetchLiveHeadlines().then(setLiveNews); }, []);
   const [showTour, setShowTour] = useState(() => !hasSeenTour());
+  const [lang, setLang] = useState<string>(detectInitialLanguage);
+  const [dict, setDict] = useState<UiDict>(() => getCachedUiDict(detectInitialLanguage()));
+  const [langModalOpen, setLangModalOpen] = useState(false);
 
   const def = SYMBOLS.find((s) => s.symbol === symbol) || SYMBOLS[0];
+
+  useEffect(() => {
+    saveLanguage(lang);
+    document.documentElement.lang = lang;
+    document.documentElement.dir = isRtlLanguage(lang) ? 'rtl' : 'ltr';
+    let alive = true;
+    setDict(getCachedUiDict(lang));
+    ensureUiTranslations(lang).then((d) => { if (alive) setDict(d); });
+    return () => { alive = false; };
+  }, [lang]);
 
   useEffect(() => { localStorage.setItem(LS_KEY, JSON.stringify(watch)); }, [watch]);
   useEffect(() => {
@@ -209,7 +233,7 @@ export default function App() {
   useEffect(() => {
     let alive = true;
     setLoading(true);
-    loadCandles(def, tf, { bypassBreaker: true }).then((d) => { if (alive) { setCandles(d.candles); setSource(d.source); setLoading(false); } });
+    loadCandles(def, tf, { bypassBreaker: true, fullHistory: true }).then((d) => { if (alive) { setCandles(d.candles); setSource(d.source); setLoading(false); } });
     return () => { alive = false; };
   }, [symbol, tf]);
 
@@ -266,6 +290,13 @@ export default function App() {
   const signal = useMemo(() => (candles.length >= 60 ? generateSignal(candles) : null), [candles]);
   const ind = useMemo(() => (candles.length >= 60 ? computeIndicators(candles) : null), [candles]);
   const ai = useMemo(() => (candles.length >= 60 ? generateAIReport(candles, def) : null), [candles, def]);
+  const [translatedAi, setTranslatedAi] = useState(ai);
+  useEffect(() => {
+    if (!ai || lang === 'tr') { setTranslatedAi(ai); return; }
+    let alive = true;
+    translateAIReport(ai, lang).then((res) => { if (alive) setTranslatedAi(res); });
+    return () => { alive = false; };
+  }, [ai, lang]);
   const rating = useMemo(() => (signal ? computeRating(signal) : null), [signal]);
 
   const openRows = useMemo(() => scan.filter((r) => isMarketOpen(r.def, now)), [scan, now]);
@@ -343,7 +374,15 @@ export default function App() {
     [scan]
   );
   const briefTeaser = useMemo(() => generateMarketBrief(newsRows, tf).slice(0, 4), [newsRows, tf]);
-  const homeNews = useMemo(() => (liveNews.length ? liveNews : briefTeaser).slice(0, 8), [liveNews, briefTeaser]);
+  const rawHomeNews = useMemo(() => (liveNews.length ? liveNews : briefTeaser).slice(0, 8), [liveNews, briefTeaser]);
+  const [homeNews, setHomeNews] = useState<NewsItem[]>(rawHomeNews);
+  useEffect(() => {
+    setHomeNews(rawHomeNews);
+    if (!rawHomeNews.length) return;
+    let alive = true;
+    translateNewsItems(rawHomeNews, lang).then((tr) => { if (alive) setHomeNews(tr); });
+    return () => { alive = false; };
+  }, [rawHomeNews, lang]);
 
   // 6/6 (veya 5/6) vade uyumu listeleri
   const allTfLists = useMemo(() => {
@@ -385,6 +424,7 @@ export default function App() {
     candles, source, loading, def, signal, ind, ai,
     show, onToggleShow: toggleShow, watch, onToggleWatch: toggleWatch, onOpenAIReport: openAIReport,
     theme, alerts, onAddAlert: addAlert, onAddPosition: addPosition,
+    lang, dict,
   };
 
   const fmt = (n: number | null, d = 2) => (n === null || n === undefined ? '—' : n.toLocaleString('tr-TR', { minimumFractionDigits: d, maximumFractionDigits: d }));
@@ -429,17 +469,17 @@ export default function App() {
         <div className="market-hero">
           <span className="market-hero-icon">{meta.icon}</span>
           <div className="market-hero-text">
-            <h1 className="page-title" style={{ margin: 0 }}>{meta.title} <small className="muted" style={{ fontSize: 13, fontWeight: 600 }}>({allCatRows.length})</small></h1>
+            <h1 className="page-title" style={{ margin: 0 }}>{cat === 'hisse' ? dict.navStocks : cat === 'kripto' ? dict.navCrypto : cat === 'forex' ? dict.navForex : cat === 'emtia' ? dict.navCommodities : dict.navIndices} <small className="muted" style={{ fontSize: 13, fontWeight: 600 }}>({allCatRows.length})</small></h1>
             <p className="muted small" style={{ margin: '4px 0 0' }}>{meta.desc}</p>
           </div>
         </div>
         {rows.length > 0 && !rows.some((r) => isMarketOpen(r.def, now)) && (
-          <p className="closed-strip" role="status">Bu piyasa şu an kapalı — gösterilen fiyatlar son kapanış verisidir, sinyaller gün içi taze değildir.</p>
+          <p className="closed-strip" role="status">{dict.closed}</p>
         )}
-        <div className="stat-strip" aria-label="Piyasa özeti">
-          <div className="stat-cell"><span className="stat-num up mono">{ups}</span><span className="muted small">Yükselen</span></div>
-          <div className="stat-cell"><span className="stat-num down mono">{downs}</span><span className="muted small">Düşen</span></div>
-          <div className="stat-cell"><span className={`stat-num mono ${avg >= 0 ? 'up' : 'down'}`}>%{fmt(avg)}</span><span className="muted small">Ortalama</span></div>
+        <div className="stat-strip" aria-label={dict.marketConf}>
+          <div className="stat-cell"><span className="stat-num up mono">{ups}</span><span className="muted small">{dict.gainers}</span></div>
+          <div className="stat-cell"><span className="stat-num down mono">{downs}</span><span className="muted small">{dict.losers}</span></div>
+          <div className="stat-cell"><span className={`stat-num mono ${avg >= 0 ? 'up' : 'down'}`}>%{fmt(avg)}</span><span className="muted small">{dict.average}</span></div>
         </div>
         {mFilters.length > 0 && (
           <div className="tf-row" style={{ marginTop: 4 }}>
@@ -447,7 +487,7 @@ export default function App() {
               const cnt = f.value === 'tümü' ? allCatRows.length : (countsByExchange.get(f.value) ?? 0);
               return (
                 <button key={f.value} className={marketFilter === f.value ? 'chip active' : 'chip'} onClick={() => setMarketFilter(f.value)}>
-                  {f.label} ({cnt})
+                  {f.value === 'tümü' ? dict.all : f.label} ({cnt})
                 </button>
               );
             })}
@@ -458,10 +498,13 @@ export default function App() {
             <button key={t.id} className={tf === t.id ? 'chip active' : 'chip'} onClick={() => setTf(t.id)}>{t.label}</button>
           ))}
         </div>
-        <div className="tf-row chip-scroll" aria-label="Strateji tarayıcı filtresi">
-          {SCREENER_FILTERS.map((f) => (
-            <button key={f.id} className={screener === f.id ? 'chip active' : 'chip'} onClick={() => setScreener(f.id)}>{f.label}</button>
-          ))}
+        <div className="tf-row chip-scroll" aria-label={dict.allStrategies}>
+          {SCREENER_FILTERS.map((f) => {
+            const lbl = f.id === 'tümü' ? dict.allStrategies : f.id === 'strongBuy' ? dict.strongBuy : f.id === 'strongSell' ? dict.strongSell : f.id === 'rsiLow' ? dict.rsiLow : f.id === 'rsiHigh' ? dict.rsiHigh : f.id === 'highVol' ? dict.highVol : dict.strongTrend;
+            return (
+              <button key={f.id} className={screener === f.id ? 'chip active' : 'chip'} onClick={() => setScreener(f.id)}>{lbl}</button>
+            );
+          })}
         </div>
         <div className="market-tools">
           <input
@@ -469,16 +512,16 @@ export default function App() {
             className="market-filter-input"
             value={marketQuery}
             onChange={(e) => setMarketQuery(e.target.value)}
-            placeholder={`${meta.title} içinde ara… (ör. SAP, BMW, THYAO, Tencent)`}
-            aria-label={`${meta.title} içinde ara`}
+            placeholder={dict.searchPlaceholder}
+            aria-label={dict.searchPlaceholder}
           />
-          <select className="market-sort-select" value={marketSort} onChange={(e) => setMarketSort(e.target.value as MarketSort)} aria-label="Sıralama">
-            <option value="rating">Sırala: AI Puanı</option>
-            <option value="changeDesc">En çok yükselen</option>
-            <option value="changeAsc">En çok düşen</option>
-            <option value="priceAsc">Fiyat (Artan)</option>
-            <option value="priceDesc">Fiyat (Azalan)</option>
-            <option value="alpha">Alfabetik (A–Z)</option>
+          <select className="market-sort-select" value={marketSort} onChange={(e) => setMarketSort(e.target.value as MarketSort)} aria-label={dict.sortRating}>
+            <option value="rating">{dict.sortRating}</option>
+            <option value="changeDesc">{dict.sortChangeDesc}</option>
+            <option value="changeAsc">{dict.sortChangeAsc}</option>
+            <option value="priceAsc">{dict.sortPriceAsc}</option>
+            <option value="priceDesc">{dict.sortPriceDesc}</option>
+            <option value="alpha">{dict.sortAlpha}</option>
           </select>
         </div>
         {scanning && rows.length === 0 && (
@@ -488,7 +531,7 @@ export default function App() {
             ))}
           </div>
         )}
-        <p className="muted small" style={{ margin: '6px 2px 8px' }}>{rows.length} birim listeleniyor</p>
+        <p className="muted small" style={{ margin: '6px 2px 8px' }}>{rows.length} {dict.listedUnits}</p>
         <div className="list">
           {rows.map((r) => (
             <button key={r.def.symbol} className="row market-row" onClick={() => openSymbol(r.def.symbol)}>
@@ -502,9 +545,9 @@ export default function App() {
                 <span className={`muted small mono ${(r.changePct ?? 0) >= 0 ? 'up' : 'down'}`}>{(r.changePct ?? 0) >= 0 ? '▲' : '▼'} %{fmt(Math.abs(r.changePct ?? 0))}</span>
               </div>
               <div className="market-row-right">
-                {!isMarketOpen(r.def, now) && <span className="pill sm closed-pill">Kapalı</span>}
+                {!isMarketOpen(r.def, now) && <span className="pill sm closed-pill">{dict.closed}</span>}
                 <RatingPill value={r.rating.value} />
-                <span className="pill sm" style={{ color: actionColor(r.signal.action) }}>{r.signal.action}</span>
+                <span className="pill sm" style={{ color: actionColor(r.signal.action) }}>{translateSignalAction(r.signal.action, dict)}</span>
               </div>
             </button>
           ))}
@@ -527,12 +570,20 @@ export default function App() {
           <span className="logo-text">StockAI<em>BuySell</em></span>
         </div>
         <div className="top-actions">
-          <span className="badge"><i className={source === 'canlı' ? 'live-dot' : 'live-dot sim'} aria-hidden="true" />{source === 'canlı' ? 'Canlı veri' : 'Simüle veri'} · {tf}</span>
+          <span className="badge"><i className={source === 'canlı' ? 'live-dot' : 'live-dot sim'} aria-hidden="true" />{source === 'canlı' ? dict.liveData : dict.simData} · {tf}</span>
+          <button
+            className="lang-pill"
+            onClick={() => setLangModalOpen(true)}
+            title={dict.chooseLanguage}
+            aria-label={dict.chooseLanguage}
+          >
+            🌐 {lang.toUpperCase()}
+          </button>
           <button
             className="icon-btn"
             onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
-            title={theme === 'dark' ? 'Açık tema' : 'Koyu tema'}
-            aria-label={theme === 'dark' ? 'Açık temaya geç' : 'Koyu temaya geç'}
+            title={theme === 'dark' ? 'Light' : 'Dark'}
+            aria-label="Theme"
           >
             {theme === 'dark' ? (
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
@@ -540,8 +591,8 @@ export default function App() {
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round"><path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z"/></svg>
             )}
           </button>
-          <button className="icon-btn" onClick={runScan} title="Yenile" aria-label="Verileri yenile">↻</button>
-          <button className="icon-btn" onClick={() => setShowTour(true)} title="Nasıl kullanılır?" aria-label="Nasıl kullanılır?">?</button>
+          <button className="icon-btn" onClick={runScan} title={dict.refresh} aria-label={dict.refresh}>↻</button>
+          <button className="icon-btn" onClick={() => setShowTour(true)} title="?" aria-label="?">?</button>
         </div>
       </header>
 
@@ -564,8 +615,8 @@ export default function App() {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Sembol veya isim ara… (ör. THYAO, BTC, Apple, altın)"
-              aria-label="Sembol ara"
+              placeholder={dict.searchPlaceholder}
+              aria-label={dict.searchPlaceholder}
               autoComplete="off"
             />
             {search && <button className="search-clear" onClick={() => setSearch('')} aria-label="Temizle">×</button>}
@@ -587,11 +638,11 @@ export default function App() {
           <div className="home-grid">
             <div className="home-main">
             <section className="hero">
-              <span className="hero-eyebrow">Teknik Sinyal Radarı</span>
-              <h1>Günün <em>Sinyalleri</em></h1>
-              <p>{SYMBOLS.length} sembol · dünya borsaları ve kripto canlı taranıyor. {scanning ? 'Veriler işleniyor…' : 'Tarama tamam.'} Kapalı piyasalar ana ekranda gizlenir.</p>
+              <span className="hero-eyebrow">{dict.heroEyebrow}</span>
+              <h1>{dict.heroTitleA} <em>{dict.heroTitleB}</em></h1>
+              <p>{SYMBOLS.length} {dict.heroSubSuffix}</p>
               {closedTitles.length > 0 && (
-                <p className="closed-strip" role="status">Şu an kapalı: <strong>{closedTitles.join(', ')}</strong> — kapalı piyasalar listelenmez; detayında grafik açık + uyarı gösterilir. Kripto 7/24 açık.</p>
+                <p className="closed-strip" role="status">{dict.currentlyClosed} <strong>{closedTitles.join(', ')}</strong></p>
               )}
               <div className="tf-row">
                 {TIMEFRAMES.map((t) => (
@@ -601,11 +652,11 @@ export default function App() {
             </section>
 
             {confidence && (
-              <section className="conf-panel" aria-label="Piyasa güveni endeksi">
+              <section className="conf-panel" aria-label={dict.marketConf}>
                 <div className="conf-head">
                   <div>
-                    <span className="conf-title">Piyasa Güveni</span>
-                    <span className="conf-sub">StockAI Piyasa Güveni · 0–100 · açık piyasalar üzerinden hesaplanır</span>
+                    <span className="conf-title">{dict.marketConf}</span>
+                    <span className="conf-sub">{dict.marketConfSub}</span>
                   </div>
                   <div className="conf-value" style={{ color: confidence.color }}>{confidence.value}</div>
                   <span className="conf-pill" style={{ background: confidence.color + '22', color: confidence.color, border: `1px solid ${confidence.color}55` }}>{confidence.label}</span>
@@ -639,23 +690,23 @@ export default function App() {
               </section>
             )}
             {homeSummary.rows > 0 && (
-              <section className="summary-panel" aria-label="Piyasa AI özeti">
+              <section className="summary-panel" aria-label={dict.aiSummaryTitle}>
                 <div className="summary-head">
-                  <span className="summary-title">Piyasanın AI Özeti</span>
-                  <span className="summary-note">{homeSummary.rows} sembol · {tf} vade · açık piyasalar</span>
+                  <span className="summary-title">{dict.aiSummaryTitle}</span>
+                  <span className="summary-note">{homeSummary.rows} · {tf}</span>
                 </div>
                 <div className="summary-stats">
                   <div className={`summary-cell ${homeSummary.pctBuy >= homeSummary.pctSell ? 'up' : 'down'}`}>
-                    <div className="summary-num">%{homeSummary.pctBuy}</div><div className="summary-label">AL</div>
+                    <div className="summary-num">%{homeSummary.pctBuy}</div><div className="summary-label">{dict.buy}</div>
                   </div>
                   <div className={`summary-cell ${homeSummary.pctSell >= homeSummary.pctBuy ? 'down' : 'up'}`}>
-                    <div className="summary-num">%{homeSummary.pctSell}</div><div className="summary-label">SAT</div>
+                    <div className="summary-num">%{homeSummary.pctSell}</div><div className="summary-label">{dict.sell}</div>
                   </div>
                   <div className="summary-cell">
-                    <div className="summary-num">%{homeSummary.pctNeu}</div><div className="summary-label">NÖTR</div>
+                    <div className="summary-num">%{homeSummary.pctNeu}</div><div className="summary-label">{dict.neutral}</div>
                   </div>
                   <div className="summary-cell">
-                    <div className="summary-num">{homeSummary.rows}</div><div className="summary-label">sembol</div>
+                    <div className="summary-num">{homeSummary.rows}</div><div className="summary-label">Σ</div>
                   </div>
                 </div>
                 <div className="summary-bottom">
@@ -677,12 +728,12 @@ export default function App() {
             {homeSummary.rows === 0 && !scanning && <p className="muted">Tarama verisi bekleniyor…</p>}
 
             {/* Hızlı erişim — büyük yuvarlak ikonlar */}
-            <div className="quick-actions" aria-label="Hızlı erişim">
+            <div className="quick-actions" aria-label="Quick actions">
               {([
-                ['signals', 'Sinyaller', <path key="i" d="M3 12h4l2-7 4 14 2-7h6" />],
-                ['ai', 'AI Analiz', <g key="i"><rect x="7" y="7" width="10" height="10" rx="2.5" /><path d="M9 2v2.5M15 2v2.5M9 19.5V22M15 19.5V22M2 9h2.5M2 15h2.5M19.5 9H22M19.5 15H22" /></g>],
-                ['news', 'Haberler', <g key="i"><path d="M4 6h16M4 12h16M4 18h10" /></g>],
-                ['watch', 'İzleme', <path key="i" d="M12 3l2.7 5.6 6.1.7-4.6 4.1 1.2 6-5.4-3-5.4 3 1.2-6L4.2 9.3l6.1-.7L12 3z" strokeLinejoin="round" />],
+                ['signals', dict.quickSignals, <path key="i" d="M3 12h4l2-7 4 14 2-7h6" />],
+                ['ai', dict.quickAi, <g key="i"><rect x="7" y="7" width="10" height="10" rx="2.5" /><path d="M9 2v2.5M15 2v2.5M9 19.5V22M15 19.5V22M2 9h2.5M2 15h2.5M19.5 9H22M19.5 15H22" /></g>],
+                ['news', dict.quickNews, <g key="i"><path d="M4 6h16M4 12h16M4 18h10" /></g>],
+                ['watch', dict.quickWatch, <path key="i" d="M12 3l2.7 5.6 6.1.7-4.6 4.1 1.2 6-5.4-3-5.4 3 1.2-6L4.2 9.3l6.1-.7L12 3z" strokeLinejoin="round" />],
               ] as [Tab, string, ReactNode][]).map(([id, label, icon]) => (
                 <button key={id} className="quick-btn" onClick={() => switchTab(id)} aria-label={label}>
                   <span className="quick-icon" aria-hidden="true">
@@ -694,35 +745,35 @@ export default function App() {
             </div>
 
             {/* Yükselenler / Düşenler — tek bakışta piyasa */}
-            <h2 className="section-title">Yükselenler ve Düşenler <small>(açık piyasalar)</small></h2>
+            <h2 className="section-title">{dict.gainersLosers}</h2>
             <div className="movers">
               <div className="movers-col">
-                <div className="movers-head up"><span>▲ Yükselenler</span><small>{tf}</small></div>
+                <div className="movers-head up"><span>▲ {dict.gainers}</span><small>{tf}</small></div>
                 {movers.gainers.map((r) => (
                   <button key={r.def.symbol} className="mover-row" onClick={() => openSymbol(r.def.symbol)}>
                     <span className="mover-sym"><strong>{r.def.symbol}</strong><small>{r.def.name}</small></span>
                     <span className="pct-pill up">▲ %{fmt(Math.abs(r.changePct ?? 0))}</span>
                   </button>
                 ))}
-                {!scanning && movers.gainers.length === 0 && <p className="muted small">Yükselen açık piyasa yok.</p>}
+                {!scanning && movers.gainers.length === 0 && <p className="muted small">—</p>}
               </div>
               <div className="movers-col">
-                <div className="movers-head down"><span>▼ Düşenler</span><small>{tf}</small></div>
+                <div className="movers-head down"><span>▼ {dict.losers}</span><small>{tf}</small></div>
                 {movers.losers.map((r) => (
                   <button key={r.def.symbol} className="mover-row" onClick={() => openSymbol(r.def.symbol)}>
                     <span className="mover-sym"><strong>{r.def.symbol}</strong><small>{r.def.name}</small></span>
                     <span className="pct-pill down">▼ %{fmt(Math.abs(r.changePct ?? 0))}</span>
                   </button>
                 ))}
-                {!scanning && movers.losers.length === 0 && <p className="muted small">Düşen açık piyasa yok.</p>}
+                {!scanning && movers.losers.length === 0 && <p className="muted small">—</p>}
               </div>
             </div>
 
-            {/* Kripto nabzı — kendini 60 sn'de bir günceller */}
-            <h2 className="section-title">Kripto Nabzı <small>(7/24 · 60 sn'de bir yenilenir)</small></h2>
+            {/* Kripto nabzı */}
+            <h2 className="section-title">{dict.cryptoPulse}</h2>
             <CryptoPulse onOpenSymbol={openSymbol} />
 
-            <h2 className="section-title">Günün Sinyalleri <small>({tf} vade)</small></h2>
+            <h2 className="section-title">{dict.signalsToday} <small>({tf})</small></h2>
             {scanning && opportunities.length === 0 && (
               <div className="cards" aria-busy="true" aria-label="Fırsatlar yükleniyor">
                 {[0, 1, 2].map((i) => (
@@ -741,7 +792,7 @@ export default function App() {
                   <div className="card-head">
                     <div><strong>{r.def.symbol}</strong><span className="muted">{r.def.name} • {r.def.asset}</span></div>
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'flex-start' }}>
-                      <span className="pill" style={{ background: actionColor(r.signal.action) + '22', color: actionColor(r.signal.action) }}>{r.signal.action}</span>
+                      <span className="pill" style={{ background: actionColor(r.signal.action) + '22', color: actionColor(r.signal.action) }}>{translateSignalAction(r.signal.action, dict)}</span>
                       <RatingPill value={computeRating(r.signal).value} />
                     </div>
                   </div>
@@ -751,13 +802,13 @@ export default function App() {
                   </div>
                   <div className="opp-sparkline"><Sparkline prices={r.candles.map((c) => c.close)} color={r.changePct !== null && r.changePct >= 0 ? '#0f7a4d' : '#b4233a'} /></div>
                   <div className="meter"><i style={{ width: `${r.signal.confidence}%`, background: actionColor(r.signal.action) }} /></div>
-                  <div className="muted small">Güven %{r.signal.confidence} • Skor {r.signal.score} • SL {fmtPrice(r.signal.stopLoss)} • TP {fmtPrice(r.signal.takeProfit)}</div>
+                  <div className="muted small">{dict.confidence} %{r.signal.confidence} • {dict.score} {r.signal.score} • SL {fmtPrice(r.signal.stopLoss)} • TP {fmtPrice(r.signal.takeProfit)}</div>
                 </button>
               ))}
             </div>
 
-            <h2 className="section-title">En Ucuz Hisseler <small>(tek para biriminde, en düşük fiyata göre)</small></h2>
-            {!scanning && cheapest.length === 0 && <p className="muted">Şu an açık hisse piyasası yok (ABD & BIST kapalı). Mumlar son kapanış verisiyle detaydan izlenebilir.</p>}
+            <h2 className="section-title">{dict.cheapestStocks}</h2>
+            {!scanning && cheapest.length === 0 && <p className="muted">—</p>}
             <div className="list">
               {cheapest.map((r) => (
                 <button key={r.def.symbol} className="row" onClick={() => openSymbol(r.def.symbol)}>
@@ -765,39 +816,39 @@ export default function App() {
                 <div className="row-right">
                   <strong>{fmtPrice(r.signal.price)} {r.def.currency}</strong>
                   <RatingPill value={computeRating(r.signal).value} />
-                  <span className="pill sm" style={{ color: actionColor(r.signal.action) }}>{r.signal.action}</span>
+                  <span className="pill sm" style={{ color: actionColor(r.signal.action) }}>{translateSignalAction(r.signal.action, dict)}</span>
                 </div>
                 </button>
               ))}
             </div>
             </div>
-            <aside className="home-side" aria-label="Güçlü sinyaller ve piyasa haberleri">
-              <section className="side-panel side-sell" aria-label="Tüm vadelerde sat verenler">
+            <aside className="home-side" aria-label={dict.marketNews}>
+              <section className="side-panel side-sell">
                 <div className="side-head">
-                  <span className="side-title">▼ Güçlü Sat'lar</span>
-                  <small>{allTfLists.strictSell.length ? `${allTfLists.strictSell.length} sembol • 6/6 vadede SAT` : '6/6 uyumu yok — en yakınlar 5/6'}</small>
+                  <span className="side-title">▼ {dict.strongSells}</span>
+                  <small>{allTfLists.strictSell.length ? `${allTfLists.strictSell.length} · 6/6` : '5/6'}</small>
                 </div>
                 {(allTfLists.strictSell.length ? allTfLists.strictSell : allTfLists.softSell).slice(0, 5).map((r) => renderAlignmentPill(r, 'sell'))}
-                {!allTfLists.strictSell.length && !allTfLists.softSell.length && <p className="muted small side-empty">Şu an tüm vadelerde hemfikir SATIŞ sembolü yok — piyasalar sat baskısında değil.</p>}
+                {!allTfLists.strictSell.length && !allTfLists.softSell.length && <p className="muted small side-empty">—</p>}
               </section>
 
-              <section className="side-panel side-buy" aria-label="Tüm vadelerde al verenler">
+              <section className="side-panel side-buy">
                 <div className="side-head">
-                  <span className="side-title">▲ Güçlü Al'lar</span>
-                  <small>{allTfLists.strictBuy.length ? `${allTfLists.strictBuy.length} sembol • 6/6 vadede AL` : '6/6 uyumu yok — en yakınlar 5/6'}</small>
+                  <span className="side-title">▲ {dict.strongBuys}</span>
+                  <small>{allTfLists.strictBuy.length ? `${allTfLists.strictBuy.length} · 6/6` : '5/6'}</small>
                 </div>
                 {(allTfLists.strictBuy.length ? allTfLists.strictBuy : allTfLists.softBuy).slice(0, 5).map((r) => renderAlignmentPill(r, 'buy'))}
-                {!allTfLists.strictBuy.length && !allTfLists.softBuy.length && <p className="muted small side-empty">Şu an tüm vadelerde hemfikir ALIŞ sembolü yok.</p>}
+                {!allTfLists.strictBuy.length && !allTfLists.softBuy.length && <p className="muted small side-empty">—</p>}
               </section>
 
-              <section className="side-panel side-news" aria-label="Piyasa haberleri">
+              <section className="side-panel side-news" aria-label={dict.marketNews}>
                 <div className="side-head">
-                  <span className="side-title"><span className="live-dot" aria-hidden="true" /> Piyasa Haberleri</span>
-                  <button className="side-all" onClick={() => switchTab('news')}>Tümü →</button>
+                  <span className="side-title"><span className="live-dot" aria-hidden="true" /> {dict.marketNews}</span>
+                  <button className="side-all" onClick={() => switchTab('news')}>{dict.allBtn}</button>
                 </div>
                 <div className="side-news-list">
-                  {homeNews.length === 0 && <p className="muted small">Haberler yükleniyor…</p>}
-                  {homeNews.map((item) => <NewsCard key={item.id} item={item} onOpenSymbol={openSymbol} />)}
+                  {homeNews.length === 0 && <p className="muted small">{dict.loading}</p>}
+                  {homeNews.map((item) => <NewsCard key={item.id} item={item} onOpenSymbol={openSymbol} lang={lang} dict={dict} />)}
                 </div>
               </section>
             </aside>
@@ -812,8 +863,8 @@ export default function App() {
 
         {tab === 'signals' && (
           <>
-            <h1 className="page-title">Tüm Sinyaller</h1>
-            <p className="page-hint">{SYMBOLS.length} sembolün AI skoru büyükten küçüğe sıralı. Vade ve varlık sınıfını seçin; AL / SAT filtreleyin; satıra dokunun.</p>
+            <h1 className="page-title">{dict.allSignalsTitle}</h1>
+            <p className="page-hint">{SYMBOLS.length} · {dict.allSignalsHint}</p>
             <div className="tf-row">
               {TIMEFRAMES.map((t) => (
                 <button key={t.id} className={tf === t.id ? 'chip active' : 'chip'} onClick={() => setTf(t.id)}>{t.label}</button>
@@ -821,44 +872,47 @@ export default function App() {
             </div>
             <div className="tf-row">
               {(['tümü', 'kripto', 'forex', 'hisse', 'emtia', 'endeks'] as const).map((a) => (
-                <button key={a} className={assetFilter === a ? 'chip active' : 'chip'} onClick={() => setAssetFilter(a)}>{a === 'tümü' ? 'Tümü' : a}</button>
+                <button key={a} className={assetFilter === a ? 'chip active' : 'chip'} onClick={() => setAssetFilter(a)}>{a === 'tümü' ? dict.all : a}</button>
               ))}
             </div>
             <div className="tf-row">
               {(['tümü', 'AL', 'SAT'] as const).map((a) => (
-                <button key={a} className={signalFilter === a ? 'chip active' : 'chip'} onClick={() => setSignalFilter(a)}>{a === 'tümü' ? 'Tümü' : a + ' sinyalleri'}</button>
+                <button key={a} className={signalFilter === a ? 'chip active' : 'chip'} onClick={() => setSignalFilter(a)}>{a === 'tümü' ? dict.all : a === 'AL' ? dict.buy : dict.sell}</button>
               ))}
             </div>
-            <div className="tf-row chip-scroll" aria-label="Strateji tarayıcı filtresi">
-              {SCREENER_FILTERS.map((f) => (
-                <button key={f.id} className={screener === f.id ? 'chip active' : 'chip'} onClick={() => setScreener(f.id)}>{f.label}</button>
-              ))}
+            <div className="tf-row chip-scroll" aria-label={dict.allStrategies}>
+              {SCREENER_FILTERS.map((f) => {
+                const lbl = f.id === 'tümü' ? dict.allStrategies : f.id === 'strongBuy' ? dict.strongBuy : f.id === 'strongSell' ? dict.strongSell : f.id === 'rsiLow' ? dict.rsiLow : f.id === 'rsiHigh' ? dict.rsiHigh : f.id === 'highVol' ? dict.highVol : dict.strongTrend;
+                return (
+                  <button key={f.id} className={screener === f.id ? 'chip active' : 'chip'} onClick={() => setScreener(f.id)}>{lbl}</button>
+                );
+              })}
             </div>
             <div className="list">
               {filteredScan.map((r) => (
                 <button key={r.def.symbol} className="row" onClick={() => openSymbol(r.def.symbol)}>
-                  <div><strong>{r.def.symbol}{!isMarketOpen(r.def, now) && <em className="closed-inline">KAPALI</em>}</strong><span className="muted">{r.def.name} • {r.def.asset} • güven %{r.signal.confidence}</span></div>
+                  <div><strong>{r.def.symbol}{!isMarketOpen(r.def, now) && <em className="closed-inline">{dict.closed}</em>}</strong><span className="muted">{r.def.name} • {r.def.asset} • {dict.confidence} %{r.signal.confidence}</span></div>
                   <div className="row-right">
                     <strong>{fmtPrice(r.signal.price)}</strong>
                     <RatingPill value={computeRating(r.signal).value} />
-                    <span className="pill sm" style={{ color: actionColor(r.signal.action) }}>{r.signal.action}</span>
-                    {!isMarketOpen(r.def, now) && <span className="pill sm closed-pill">Kapalı</span>}
+                    <span className="pill sm" style={{ color: actionColor(r.signal.action) }}>{translateSignalAction(r.signal.action, dict)}</span>
+                    {!isMarketOpen(r.def, now) && <span className="pill sm closed-pill">{dict.closed}</span>}
                   </div>
                 </button>
               ))}
-              {filteredScan.length === 0 && <p className="muted">Bu filtrede sinyal yok.</p>}
+              {filteredScan.length === 0 && <p className="muted">—</p>}
             </div>
           </>
         )}
 
         {tab === 'news' && (
-          <NewsHub rows={newsRows} tf={tf} onOpenSymbol={openSymbol} initialLive={liveNews} onLiveLoaded={setLiveNews} />
+          <NewsHub rows={newsRows} tf={tf} onOpenSymbol={openSymbol} initialLive={liveNews} onLiveLoaded={setLiveNews} lang={lang} dict={dict} />
         )}
 
         {tab === 'ai' && (
           <>
-            <h1 className="page-title">AI Değerlendirme</h1>
-            <p className="page-hint">Bir sembol seçin — AI trend, momentum, volatilite ve seviyeleri Türkçe özetlesin; 0–100 skor ve 5 üzerinden puan versin.</p>
+            <h1 className="page-title">{dict.aiEvalTitle}</h1>
+            <p className="page-hint">{dict.aiEvalHint}</p>
             <div className="picker">
               <select value={symbol} onChange={(e) => setSymbol(e.target.value)}>
                 {SYMBOLS.map((s) => <option key={s.symbol} value={s.symbol}>{s.symbol} — {s.name}</option>)}
@@ -869,39 +923,38 @@ export default function App() {
                 <button key={t.id} className={tf === t.id ? 'chip active' : 'chip'} onClick={() => setTf(t.id)}>{t.label}</button>
               ))}
             </div>
-            {!ai || !signal || !rating ? <p className="muted">AI raporu hazırlanıyor…</p> : (
+            {!translatedAi || !signal || !rating ? <p className="muted">{dict.loading}</p> : (
               <div className="ai-report">
                 <div className="ai-score">
-                  <div className="score-ring" style={{ '--p': ai.score } as any}><strong>{ai.score}</strong><span>/100</span></div>
+                  <div className="score-ring" style={{ '--p': translatedAi.score } as any}><strong>{translatedAi.score}</strong><span>/100</span></div>
                   <div>
-                    <h2>{ai.verdict}</h2>
+                    <h2>{translatedAi.verdict}</h2>
                     <p className="muted">{def.symbol} • {def.name}</p>
-                    <span className="pill">Risk: {ai.riskLevel}</span>
+                    <span className="pill">{translatedAi.riskLevel}</span>
                   </div>
                 </div>
 
                 <div className="rating-panel">
                   <RatingGauge rating={rating.value} />
                   <div className="rating-panel-info">
-                    <h3>5 Üzerinden Puan</h3>
+                    <h3>5/5</h3>
                     <p className="rating-panel-text" style={{ color: rating.band.color }}>{rating.text}</p>
                     <p className="muted small">{rating.band.description}</p>
-                    <p className="muted small">0 = Güçlü Satış • 2.5 = Nötr • 5 = Güçlü Alış</p>
                   </div>
                 </div>
 
-                <p className="ai-summary">{ai.summary}</p>
-                <div className="ai-block highlight"><h3>Alım Bölgesi ve Senaryolar</h3><pre className="plan-text">{ai.planText}</pre></div>
-                <div className="ai-block"><h3>Trend</h3><p>{ai.trendText}</p></div>
-                <div className="ai-block"><h3>Momentum</h3><p>{ai.momentumText}</p></div>
-                <div className="ai-block"><h3>Volatilite</h3><p>{ai.volatilityText}</p></div>
-                <div className="ai-block"><h3>Seviyeler ve Senaryolar</h3><p>{ai.levelsText}</p></div>
+                <p className="ai-summary">{translatedAi.summary}</p>
+                <div className="ai-block highlight"><pre className="plan-text">{translatedAi.planText}</pre></div>
+                <div className="ai-block"><h3>{dict.trend}</h3><p>{translatedAi.trendText}</p></div>
+                <div className="ai-block"><h3>Momentum</h3><p>{translatedAi.momentumText}</p></div>
+                <div className="ai-block"><h3>{dict.volatility}</h3><p>{translatedAi.volatilityText}</p></div>
+                <div className="ai-block"><p>{translatedAi.levelsText}</p></div>
                 <div className="ai-cols">
-                  <div className="ai-block"><h3>Artılar</h3><ul>{ai.pros.map((p) => <li key={p}>{p}</li>)}</ul></div>
-                  <div className="ai-block"><h3>Eksiler</h3><ul>{ai.cons.map((p) => <li key={p}>{p}</li>)}</ul></div>
+                  <div className="ai-block"><h3>{dict.pros}</h3><ul>{translatedAi.pros.map((p) => <li key={p}>{p}</li>)}</ul></div>
+                  <div className="ai-block"><h3>{dict.cons}</h3><ul>{translatedAi.cons.map((p) => <li key={p}>{p}</li>)}</ul></div>
                 </div>
-                <div className="ai-block highlight"><h3>Önerilen Yaklaşım</h3><p>{ai.suggestedAction}</p></div>
-                <button className="btn-primary" onClick={() => openSymbol(symbol)}>Grafiği & sinyalleri aç →</button>
+                <div className="ai-block highlight"><h3>{dict.suggestedApproach}</h3><p>{translatedAi.suggestedAction}</p></div>
+                <button className="btn-primary" onClick={() => openSymbol(symbol)}>{dict.openChartBtn}</button>
               </div>
             )}
           </>
@@ -909,17 +962,17 @@ export default function App() {
 
         {tab === 'watch' && (
           <>
-            <h1 className="page-title">İzleme, Portföy & Alarmlar</h1>
-            <p className="page-hint">Takip listesi, sanal portföy kâr/zarar durumu ve kurduğunuz fiyat/sinyal alarmları tek sekmede.</p>
-            <div className="segmented-tabs" role="tablist" aria-label="İzleme ve portföy alt sekmeleri">
+            <h1 className="page-title">{dict.watchTitle}</h1>
+            <p className="page-hint">{dict.watchHint}</p>
+            <div className="segmented-tabs" role="tablist" aria-label={dict.watchTitle}>
               <button role="tab" aria-selected={watchSubTab === 'watch'} className={watchSubTab === 'watch' ? 'seg-btn active' : 'seg-btn'} onClick={() => setWatchSubTab('watch')}>
-                İzleme ({watch.length})
+                {dict.tabWatch} ({watch.length})
               </button>
               <button role="tab" aria-selected={watchSubTab === 'portfolio'} className={watchSubTab === 'portfolio' ? 'seg-btn active' : 'seg-btn'} onClick={() => setWatchSubTab('portfolio')}>
-                Sanal Portföy ({portfolio.length})
+                {dict.tabPortfolio} ({portfolio.length})
               </button>
               <button role="tab" aria-selected={watchSubTab === 'alerts'} className={watchSubTab === 'alerts' ? 'seg-btn active' : 'seg-btn'} onClick={() => setWatchSubTab('alerts')}>
-                Alarmlar ({alerts.filter((a) => a.active).length})
+                {dict.tabAlerts} ({alerts.filter((a) => a.active).length})
               </button>
             </div>
 
@@ -1005,20 +1058,16 @@ export default function App() {
           </>
         )}
 
-        <p className="disclaimer">
-          <strong>Yasal uyarı:</strong> StockAI BuySell bir analiz ve eğitim aracıdır; yatırım danışmanlığı hizmeti vermez.
-          Sinyaller ile AI skorları teknik göstergelere dayanır; veriler gecikmeli, eksik veya simüle olabilir.
-          Geçmiş performans gelecekteki sonuçların garantisi değildir. Kararlarınızı kendi araştırmanızla ve risk toleransınızla verin; gerekirse lisanslı bir danışmana başvurun.
-        </p>
+        <p className="disclaimer">{dict.disclaimerText}</p>
       </main>
 
       {/* Tam ekran detay sayfası */}
       {detailOpen && (
-        <div className="detail-overlay" role="dialog" aria-modal="true" aria-label={`${def.symbol} detay sayfası`}>
+        <div className="detail-overlay" role="dialog" aria-modal="true" aria-label={`${def.symbol}`}>
           <div className="detail-overlay-bar">
-            <button className="back-btn" onClick={() => setDetailOpen(false)}>← Geri</button>
+            <button className="back-btn" onClick={() => setDetailOpen(false)}>{dict.back}</button>
             <strong>{def.symbol} • {def.name}</strong>
-            <button className="icon-btn" onClick={() => toggleWatch(symbol)} title="İzleme listesi">
+            <button className="icon-btn" onClick={() => toggleWatch(symbol)} title={dict.tabWatch}>
               {watch.includes(symbol) ? '★' : '☆'}
             </button>
           </div>
@@ -1028,18 +1077,28 @@ export default function App() {
         </div>
       )}
 
+      {/* Dil Seçici (77 Google Play Store dili) */}
+      <LanguagePicker
+        open={langModalOpen}
+        currentLang={lang}
+        title={dict.chooseLanguage}
+        searchPlaceholder={dict.languageSearch}
+        onSelect={setLang}
+        onClose={() => setLangModalOpen(false)}
+      />
+
       {/* İlk açılış rehberi */}
-      {showTour && <Tour onClose={() => setShowTour(false)} />}
+      {showTour && <Tour onClose={() => setShowTour(false)} lang={lang} />}
 
       {/* Yüzen hap alt navigasyon — piyasalar elinizin altında */}
-      <nav className="bottom-nav" aria-label="Ana gezinme">
+      <nav className="bottom-nav" aria-label="Main navigation">
         {([
-          ['home', 'home', 'Ana Sayfa'],
-          ['hisse', 'hisse', 'Hisseler'],
-          ['kripto', 'kripto', 'Kripto'],
-          ['forex', 'forex', 'Forex'],
-          ['emtia', 'emtia', 'Emtia'],
-          ['endeks', 'endeks', 'Endeks'],
+          ['home', 'home', dict.navHome],
+          ['hisse', 'hisse', dict.navStocks],
+          ['kripto', 'kripto', dict.navCrypto],
+          ['forex', 'forex', dict.navForex],
+          ['emtia', 'emtia', dict.navCommodities],
+          ['endeks', 'endeks', dict.navIndices],
         ] as [Tab, string, string][]).map(([id, icon, label]) => (
           <button key={id} className={tab === id ? 'nav-btn active' : 'nav-btn'} onClick={() => switchTab(id)} aria-current={tab === id ? 'page' : undefined} aria-label={label}>
             <span className="nav-icon" aria-hidden="true"><NavGlyph name={icon} /></span>

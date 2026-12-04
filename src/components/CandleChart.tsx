@@ -1,5 +1,5 @@
-import { useEffect, useRef } from 'react';
-import { createChart, ColorType, type UTCTimestamp } from 'lightweight-charts';
+import { useEffect, useRef, useState } from 'react';
+import { createChart, ColorType, type IChartApi, type UTCTimestamp } from 'lightweight-charts';
 import type { Candle } from '../lib/types';
 import { chartOverlays } from '../lib/indicators';
 
@@ -9,10 +9,13 @@ interface Props {
   theme?: 'light' | 'dark';
   symbol?: string;
   compare?: { symbol: string; candles: Candle[] } | null;
+  labels?: { recent?: string; all?: string; bars?: string };
 }
 
-export default function CandleChart({ candles, show, theme = 'light', symbol = 'Ana', compare }: Props) {
+export default function CandleChart({ candles, show, theme = 'light', symbol = 'Ana', compare, labels }: Props) {
   const ref = useRef<HTMLDivElement>(null);
+  const chartRef = useRef<IChartApi | null>(null);
+  const [spanMode, setSpanMode] = useState<'110' | '350' | 'all'>('110');
 
   const cmpStats = (() => {
     if (!compare || !compare.candles.length || !candles.length) return null;
@@ -22,6 +25,18 @@ export default function CandleChart({ candles, show, theme = 'light', symbol = '
     const cmpEnd = ((compare.candles[compare.candles.length - 1].close - baseCmp) / baseCmp) * 100;
     return { mainEnd, cmpEnd };
   })();
+
+  const applyRange = (chart: IChartApi, len: number, mode: '110' | '350' | 'all') => {
+    if (mode === 'all' || len <= 120) {
+      chart.timeScale().fitContent();
+      return;
+    }
+    const bars = mode === '110' ? 110 : 350;
+    chart.timeScale().setVisibleLogicalRange({
+      from: Math.max(0, len - bars),
+      to: len + 3,
+    });
+  };
 
   useEffect(() => {
     if (!ref.current || !candles.length) return;
@@ -39,11 +54,11 @@ export default function CandleChart({ candles, show, theme = 'light', symbol = '
       rightPriceScale: { borderColor: isDark ? '#273549' : '#d4dce7' },
       timeScale: { borderColor: isDark ? '#273549' : '#d4dce7', timeVisible: true },
       width: ref.current.clientWidth,
-      height: 340,
+      height: 360,
     });
+    chartRef.current = chart;
 
     if (compare && compare.candles.length) {
-      // Karşılaştırma modu: iki sembolü başlangıç noktasına göre % getiri ekseninde çiz
       const cmpMap = new Map<number, number>();
       for (const c of compare.candles) cmpMap.set(c.time, c.close);
 
@@ -51,7 +66,6 @@ export default function CandleChart({ candles, show, theme = 'light', symbol = '
       const alignedCmp: { time: UTCTimestamp; value: number }[] = [];
 
       const mainBase = candles[0].close || 1;
-      // En yakın/eşleşen ilk karşılaştırma mumu
       const cmpStart = compare.candles.find((c) => c.time >= candles[0].time)?.close ?? compare.candles[0].close ?? 1;
 
       for (const c of candles) {
@@ -111,20 +125,36 @@ export default function CandleChart({ candles, show, theme = 'light', symbol = '
       if (show.sar) line(ov.sar, isDark ? '#e2e8f0' : '#0f172a');
     }
 
-    chart.timeScale().fitContent();
+    applyRange(chart, candles.length, spanMode);
     const onResize = () => { if (ref.current) chart.applyOptions({ width: ref.current.clientWidth }); };
     window.addEventListener('resize', onResize);
-    return () => { window.removeEventListener('resize', onResize); chart.remove(); };
+    return () => { window.removeEventListener('resize', onResize); chartRef.current = null; chart.remove(); };
   }, [candles, show, theme, compare]);
+
+  const changeSpan = (mode: '110' | '350' | 'all') => {
+    setSpanMode(mode);
+    if (chartRef.current) applyRange(chartRef.current, candles.length, mode);
+  };
 
   return (
     <div className="chart-shell">
-      {compare && cmpStats && (
-        <div className="chart-cmp-legend">
-          <span className="cmp-dot main"><i />{symbol} ({cmpStats.mainEnd >= 0 ? '+' : ''}{cmpStats.mainEnd.toFixed(2)}%)</span>
-          <span className="cmp-dot other"><i />{compare.symbol} ({cmpStats.cmpEnd >= 0 ? '+' : ''}{cmpStats.cmpEnd.toFixed(2)}%)</span>
+      <div className="chart-top-bar">
+        <div className="chart-span-group">
+          <button className={spanMode === '110' ? 'mini-btn active' : 'mini-btn'} onClick={() => changeSpan('110')}>{labels?.recent ?? 'Son 110'}</button>
+          {candles.length > 250 && (
+            <button className={spanMode === '350' ? 'mini-btn active' : 'mini-btn'} onClick={() => changeSpan('350')}>350</button>
+          )}
+          <button className={spanMode === 'all' ? 'mini-btn active' : 'mini-btn'} onClick={() => changeSpan('all')}>
+            {labels?.all ?? 'Tümü'} ({candles.length})
+          </button>
         </div>
-      )}
+        {compare && cmpStats && (
+          <div className="chart-cmp-legend">
+            <span className="cmp-dot main"><i />{symbol} ({cmpStats.mainEnd >= 0 ? '+' : ''}{cmpStats.mainEnd.toFixed(2)}%)</span>
+            <span className="cmp-dot other"><i />{compare.symbol} ({cmpStats.cmpEnd >= 0 ? '+' : ''}{cmpStats.cmpEnd.toFixed(2)}%)</span>
+          </div>
+        )}
+      </div>
       <div ref={ref} style={{ width: '100%' }} />
     </div>
   );
