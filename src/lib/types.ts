@@ -1,6 +1,7 @@
 export type AssetClass = 'kripto' | 'forex' | 'hisse' | 'emtia' | 'endeks';
 export type Exchange = 'binance' | 'us' | 'bist' | 'fx' | 'commodity'
-  | 'xetra' | 'euronext' | 'lse' | 'tse';
+  | 'xetra' | 'euronext' | 'lse' | 'tse' | 'six' | 'hkex' | 'krx'
+  | 'nse' | 'tsx' | 'asx' | 'b3' | 'omx';
 export type Timeframe = '1m' | '5m' | '15m' | '1h' | '4h' | '1D';
 
 export interface Candle {

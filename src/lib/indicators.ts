@@ -82,25 +82,34 @@ function macdSeries(values: number[]) {
 
 function bollinger(values: number[], period = 20, mult = 2) {
   const mid = sma(values, period);
-  const upper: (number | null)[] = [], lower: (number | null)[] = [];
-  for (let i = 0; i < values.length; i++) {
-    if (mid[i] === null) { upper.push(null); lower.push(null); continue; }
-    const slice = values.slice(i - period + 1, i + 1);
-    const mean = mid[i] as number;
-    const sd = Math.sqrt(slice.reduce((a, b) => a + (b - mean) ** 2, 0) / period);
-    upper.push(mean + mult * sd); lower.push(mean - mult * sd);
+  const n = values.length;
+  const upper: (number | null)[] = new Array(n).fill(null);
+  const lower: (number | null)[] = new Array(n).fill(null);
+  for (let i = period - 1; i < n; i++) {
+    const mean = mid[i];
+    if (mean === null) continue;
+    let sumSq = 0;
+    for (let j = i - period + 1; j <= i; j++) {
+      const diff = values[j] - mean;
+      sumSq += diff * diff;
+    }
+    const sd = Math.sqrt(sumSq / period);
+    upper[i] = mean + mult * sd;
+    lower[i] = mean - mult * sd;
   }
   return { upper, lower, mid };
 }
 
 function stochastic(candles: Candle[], period = 14, dPeriod = 3) {
-  const k: (number | null)[] = [];
-  for (let i = 0; i < candles.length; i++) {
-    if (i < period - 1) { k.push(null); continue; }
-    const slice = candles.slice(i - period + 1, i + 1);
-    const hh = Math.max(...slice.map((c) => c.high));
-    const ll = Math.min(...slice.map((c) => c.low));
-    k.push(hh === ll ? 50 : ((candles[i].close - ll) / (hh - ll)) * 100);
+  const n = candles.length;
+  const k: (number | null)[] = new Array(n).fill(null);
+  for (let i = period - 1; i < n; i++) {
+    let hh = -Infinity, ll = Infinity;
+    for (let j = i - period + 1; j <= i; j++) {
+      if (candles[j].high > hh) hh = candles[j].high;
+      if (candles[j].low < ll) ll = candles[j].low;
+    }
+    k[i] = hh === ll ? 50 : ((candles[i].close - ll) / (hh - ll)) * 100;
   }
   const d = sma(k.map((v) => v ?? 0), dPeriod).map((v, i) => (k[i] === null ? null : v));
   return { k, d };
@@ -118,9 +127,19 @@ function vwapSeries(candles: Candle[]): (number | null)[] {
 }
 
 function ichimoku(candles: Candle[]) {
-  const hh = (p: number) => candles.map((_, i) => (i < p - 1 ? null : Math.max(...candles.slice(i - p + 1, i + 1).map((c) => c.high))));
-  const ll = (p: number) => candles.map((_, i) => (i < p - 1 ? null : Math.min(...candles.slice(i - p + 1, i + 1).map((c) => c.low))));
-  const mid = (p: number) => { const a = hh(p), b = ll(p); return a.map((v, i) => (v !== null && b[i] !== null ? (v + (b[i] as number)) / 2 : null)); };
+  const n = candles.length;
+  const mid = (p: number) => {
+    const out: (number | null)[] = new Array(n).fill(null);
+    for (let i = p - 1; i < n; i++) {
+      let hh = -Infinity, ll = Infinity;
+      for (let j = i - p + 1; j <= i; j++) {
+        if (candles[j].high > hh) hh = candles[j].high;
+        if (candles[j].low < ll) ll = candles[j].low;
+      }
+      out[i] = (hh + ll) / 2;
+    }
+    return out;
+  };
   const tenkan = mid(9), kijun = mid(26);
   const senkouA = tenkan.map((v, i) => (v !== null && kijun[i] !== null ? (v + (kijun[i] as number)) / 2 : null));
   const senkouB = mid(52);
@@ -159,25 +178,32 @@ function obvSeries(candles: Candle[]): number[] {
 }
 
 function cciSeries(candles: Candle[], period = 20): (number | null)[] {
-  const tp = candles.map((c) => (c.high + c.low + c.close) / 3);
-  const out: (number | null)[] = [];
-  for (let i = 0; i < tp.length; i++) {
-    if (i < period - 1) { out.push(null); continue; }
-    const slice = tp.slice(i - period + 1, i + 1);
-    const mean = slice.reduce((a, b) => a + b, 0) / period;
-    const md = slice.reduce((a, b) => a + Math.abs(b - mean), 0) / period;
-    out.push(md === 0 ? 0 : (tp[i] - mean) / (0.015 * md));
+  const n = candles.length;
+  const tp = new Array<number>(n);
+  for (let i = 0; i < n; i++) tp[i] = (candles[i].high + candles[i].low + candles[i].close) / 3;
+  const out: (number | null)[] = new Array(n).fill(null);
+  for (let i = period - 1; i < n; i++) {
+    let sum = 0;
+    for (let j = i - period + 1; j <= i; j++) sum += tp[j];
+    const mean = sum / period;
+    let mdSum = 0;
+    for (let j = i - period + 1; j <= i; j++) mdSum += Math.abs(tp[j] - mean);
+    const md = mdSum / period;
+    out[i] = md === 0 ? 0 : (tp[i] - mean) / (0.015 * md);
   }
   return out;
 }
 
 function williamsSeries(candles: Candle[], period = 14): (number | null)[] {
-  const out: (number | null)[] = [];
-  for (let i = 0; i < candles.length; i++) {
-    if (i < period - 1) { out.push(null); continue; }
-    const slice = candles.slice(i - period + 1, i + 1);
-    const hh = Math.max(...slice.map((c) => c.high)), ll = Math.min(...slice.map((c) => c.low));
-    out.push(hh === ll ? -50 : ((candles[i].high - candles[i].close) / (hh - ll)) * -100);
+  const n = candles.length;
+  const out: (number | null)[] = new Array(n).fill(null);
+  for (let i = period - 1; i < n; i++) {
+    let hh = -Infinity, ll = Infinity;
+    for (let j = i - period + 1; j <= i; j++) {
+      if (candles[j].high > hh) hh = candles[j].high;
+      if (candles[j].low < ll) ll = candles[j].low;
+    }
+    out[i] = hh === ll ? -50 : ((hh - candles[i].close) / (hh - ll)) * -100;
   }
   return out;
 }
@@ -243,15 +269,26 @@ export function computeIndicators(candles: Candle[]): IndicatorSnapshot {
   const momArr = cl.map((v, i) => (i >= 10 ? v - cl[i - 10] : null));
   const adx = adxSeries(candles, 14);
   const mfi = mfiSeries(candles, 14);
-  const donU = highs(candles).map((_, i) => (i < 20 ? null : Math.max(...highs(candles).slice(i - 19, i + 1))));
-  const donL = lows(candles).map((_, i) => (i < 20 ? null : Math.min(...lows(candles).slice(i - 19, i + 1))));
+  const hs = highs(candles);
+  const ls = lows(candles);
+  const donU: (number | null)[] = new Array(candles.length).fill(null);
+  const donL: (number | null)[] = new Array(candles.length).fill(null);
+  for (let i = 20; i < candles.length; i++) {
+    let hh = -Infinity, ll = Infinity;
+    for (let j = i - 19; j <= i; j++) {
+      if (hs[j] > hh) hh = hs[j];
+      if (ls[j] < ll) ll = ls[j];
+    }
+    donU[i] = hh;
+    donL[i] = ll;
+  }
   const atrLast = last(atr);
   const keltU = e20.map((v, i) => (v !== null && atrLast !== null ? v + 2 * (atr[i] ?? atrLast) : null));
   const keltL = e20.map((v, i) => (v !== null && atrLast !== null ? v - 2 * (atr[i] ?? atrLast) : null));
   const volMA = sma(vols(candles), 20);
   const lastClose = cl[cl.length - 1];
-  const support = candles.length >= 20 ? Math.min(...lows(candles).slice(-20)) : null;
-  const resistance = candles.length >= 20 ? Math.max(...highs(candles).slice(-20)) : null;
+  const support = candles.length >= 20 ? Math.min(...ls.slice(-20)) : null;
+  const resistance = candles.length >= 20 ? Math.max(...hs.slice(-20)) : null;
   const first = cl[Math.max(0, cl.length - 21)];
   const obvTrend = obv.length > 20 ? (obv[obv.length - 1] - obv[obv.length - 21]) / (Math.abs(obv[obv.length - 21]) + 1) * 100 : null;
 
