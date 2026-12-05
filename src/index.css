@@ -635,4 +635,30 @@ body {
 .news-tr-badge { border: 1px solid rgba(59, 130, 246, .35); background: var(--highlight-bg); color: var(--accent); border-radius: 999px; padding: 1px 7px; font-size: 9.5px; font-weight: 800; font-family: 'JetBrains Mono', monospace; cursor: pointer; }
 .news-tr-badge:hover { opacity: .85; }
 
+/* ===== Piyasa Yeşil/Kırmızı Isı Haritası & Borsalar Tablosu ===== */
+.hm-panel { background: var(--card-grad); border: 1px solid var(--border); border-radius: var(--radius); padding: 13px 14px; margin-bottom: 14px; }
+.hm-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.hm-title { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 14px; display: block; }
+.hm-sub { font-size: 11px; color: var(--muted); }
+.hm-summary-pills { display: flex; gap: 5px; align-items: center; }
+.hm-pill { font-size: 10.5px; font-weight: 700; padding: 3px 7px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--border); }
+.hm-pill.up { background: var(--buy-bg); border-color: var(--buy-border); color: var(--up); }
+.hm-pill.down { background: var(--sell-bg); border-color: var(--sell-border); color: var(--down); }
+.hm-breadth-bar { display: flex; height: 6px; border-radius: 999px; overflow: hidden; margin-top: 9px; background: var(--track); }
+.hm-bar-up { background: #10b981; display: block; height: 100%; }
+.hm-bar-down { background: #f43f5e; display: block; height: 100%; }
+.hm-ex-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 6px; }
+@media (min-width: 520px) { .hm-ex-grid { grid-template-columns: repeat(3, 1fr); } }
+.hm-ex-card { background: var(--panel-2); border: 1px solid var(--border); border-radius: 11px; padding: 9px 10px; display: grid; gap: 6px; cursor: pointer; text-align: left; color: var(--text); font-family: inherit; transition: transform .14s ease, border-color .14s ease; }
+.hm-ex-card:hover { transform: translateY(-1px); }
+.hm-ex-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 12px; }
+.hm-ex-bar { display: flex; height: 4px; border-radius: 999px; overflow: hidden; background: var(--track); }
+.hm-ex-foot { display: flex; justify-content: space-between; font-size: 10px; }
+.hm-tiles-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; margin-top: 6px; }
+.hm-tile { border: 1px solid var(--border); border-radius: 9px; padding: 7px 6px; display: grid; gap: 2px; text-align: center; cursor: pointer; font-family: inherit; transition: transform .14s ease, filter .14s ease; }
+.hm-tile:hover { transform: translateY(-1px); filter: brightness(1.06); }
+.hm-tile-sym { font-size: 10.5px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hm-tile-pct { font-size: 10px; font-weight: 700; }
+
+
 
