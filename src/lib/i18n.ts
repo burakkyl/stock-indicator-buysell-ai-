@@ -251,7 +251,10 @@ const TR_STRINGS = {
   // Language Picker
   chooseLanguage: 'Dil Seçin (Google Play Dilleri)',
   languageSearch: 'Dil ara… (ör. English, Deutsch, العربية, 日本語)',
-  translatingNews: 'Haberler dilinize çevriliyor…',
+  translatingNews: 'Haberler dilinize çevrililiyor…',
+  heatmapTitle: 'Piyasa Isı Haritası',
+  heatmapExchanges: 'Borsalar Tablosu',
+  heatmapTiles: 'Yeşil / Kırmızı Harita',
 
   // Disclaimer
   disclaimerTitle: 'Yasal uyarı:',
@@ -384,6 +387,9 @@ const EN_STRINGS: UiDict = {
   chooseLanguage: 'Select Language (Google Play Languages)',
   languageSearch: 'Search language… (e.g. Türkçe, Deutsch, العربية, 日本語)',
   translatingNews: 'Translating headlines into your language…',
+  heatmapTitle: 'Market Heatmap',
+  heatmapExchanges: 'Exchanges Table',
+  heatmapTiles: 'Green / Red Map',
 
   disclaimerTitle: 'Disclaimer:',
   disclaimerText: 'StockAI BuySell is an analysis and educational tool, not financial advice. Signals and AI scores are based on technical indicators; data may be delayed or simulated. Past performance does not guarantee future results.',

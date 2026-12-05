@@ -16,6 +16,7 @@ import NewsHub, { NewsCard } from './components/NewsHub';
 import Tour, { hasSeenTour } from './components/Tour';
 import CryptoPulse from './components/CryptoPulse';
 import LanguagePicker from './components/LanguagePicker';
+import MarketHeatmap, { type HeatmapRow } from './components/MarketHeatmap';
 import { computeMarketConfidence, type BreadthRow } from './lib/fearGreed';
 import { ALERT_KIND_LABEL, evaluateAlerts, loadAlerts, notifyBrowserAlert, saveAlerts, type AlertKind, type PriceAlert } from './lib/alerts';
 import { loadPortfolio, savePortfolio, type PortfolioPosition } from './lib/portfolio';
@@ -429,6 +430,11 @@ export default function App() {
 
   const fmt = (n: number | null, d = 2) => (n === null || n === undefined ? '—' : n.toLocaleString('tr-TR', { minimumFractionDigits: d, maximumFractionDigits: d }));
 
+  const heatmapRows = useMemo<HeatmapRow[]>(
+    () => scan.map((r) => ({ def: r.def, price: r.signal.price, changePct: r.changePct })),
+    [scan]
+  );
+
   const renderAlignmentPill = (r: AlignmentEntry, side: 'buy' | 'sell') => (
     <button key={r.def.symbol} className={`align-row ${side}`} onClick={() => openSymbol(r.def.symbol)}>
       <span className="align-sym"><strong>{r.def.symbol}</strong><small>{side === 'buy' ? `${r.buyCount}/6 vadede AL` : `${r.sellCount}/6 vadede SAT`}</small></span>
@@ -532,6 +538,13 @@ export default function App() {
           </div>
         )}
         <p className="muted small" style={{ margin: '6px 2px 8px' }}>{rows.length} {dict.listedUnits}</p>
+        <MarketHeatmap
+          rows={rows.map((r) => ({ def: r.def, price: r.signal.price, changePct: r.changePct }))}
+          onOpenSymbol={openSymbol}
+          dict={dict}
+          lockedExchange={marketFilter !== 'tümü' ? marketFilter : 'all'}
+          title={dict.heatmapTitle}
+        />
         <div className="list">
           {rows.map((r) => (
             <button key={r.def.symbol} className="row market-row" onClick={() => openSymbol(r.def.symbol)}>
@@ -788,6 +801,10 @@ export default function App() {
                 {!scanning && movers.losers.length === 0 && <p className="muted small">—</p>}
               </div>
             </div>
+
+            {/* Piyasa Genel Görünümü — Tüm Borsalar Yeşil / Kırmızı Isı Haritası */}
+            <h2 className="section-title">{dict.heatmapTitle} <small>({dict.heatmapExchanges})</small></h2>
+            <MarketHeatmap rows={heatmapRows} onOpenSymbol={openSymbol} dict={dict} />
 
             {/* Kripto nabzı */}
             <h2 className="section-title">{dict.cryptoPulse}</h2>
