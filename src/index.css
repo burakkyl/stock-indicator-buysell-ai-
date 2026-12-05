@@ -647,16 +647,35 @@ body {
 .hm-breadth-bar { display: flex; height: 6px; border-radius: 999px; overflow: hidden; margin-top: 9px; background: var(--track); }
 .hm-bar-up { background: #10b981; display: block; height: 100%; }
 .hm-bar-down { background: #f43f5e; display: block; height: 100%; }
-.hm-ex-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 6px; }
-@media (min-width: 520px) { .hm-ex-grid { grid-template-columns: repeat(3, 1fr); } }
-.hm-ex-card { background: var(--panel-2); border: 1px solid var(--border); border-radius: 11px; padding: 9px 10px; display: grid; gap: 6px; cursor: pointer; text-align: left; color: var(--text); font-family: inherit; transition: transform .14s ease, border-color .14s ease; }
-.hm-ex-card:hover { transform: translateY(-1px); }
-.hm-ex-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 12px; }
-.hm-ex-bar { display: flex; height: 4px; border-radius: 999px; overflow: hidden; background: var(--track); }
-.hm-ex-foot { display: flex; justify-content: space-between; font-size: 10px; }
-.hm-tiles-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; margin-top: 6px; }
-.hm-tile { border: 1px solid var(--border); border-radius: 9px; padding: 7px 6px; display: grid; gap: 2px; text-align: center; cursor: pointer; font-family: inherit; transition: transform .14s ease, filter .14s ease; }
-.hm-tile:hover { transform: translateY(-1px); filter: brightness(1.06); }
+.hm-expand-btn { background: var(--panel-2); border: 1px solid var(--border-strong); color: var(--text); border-radius: 9px; width: 26px; height: 24px; display: grid; place-items: center; cursor: pointer; font-size: 13px; padding: 0; }
+.hm-expand-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+/* Gerçek Squarified Treemap Kanvası (Gloom / Finviz stili) */
+.tm-board { position: relative; width: 100%; height: 320px; background: #070b12; border: 1.5px solid #1e293b; border-radius: 10px; overflow: hidden; margin-top: 6px; user-select: none; }
+@media (min-width: 720px) { .tm-board { height: 380px; } }
+.tm-board-full { height: 100%; min-height: 440px; margin-top: 0; }
+
+.tm-group { position: absolute; border: 1.5px solid #090d16; background: #0d131f; display: flex; flex-direction: column; overflow: hidden; }
+.tm-group-head { display: flex; justify-content: space-between; align-items: center; gap: 4px; width: 100%; padding: 2px 5px; background: #0b101b; border: none; border-bottom: 1px solid #1e293b; color: #e2e8f0; font-family: 'Space Grotesk', sans-serif; font-size: 9px; font-weight: 800; letter-spacing: .3px; cursor: pointer; text-align: left; flex-shrink: 0; white-space: nowrap; overflow: hidden; }
+.tm-group-head:hover { background: #162136; }
+.tm-group-title { overflow: hidden; text-overflow: ellipsis; }
+.tm-group-avg { font-size: 8.5px; font-weight: 700; }
+.tm-group-body { position: relative; flex: 1; width: 100%; min-height: 0; }
+
+.tm-tile { position: absolute; border: 1px solid #080c14; padding: 2px; margin: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; cursor: pointer; overflow: hidden; text-align: center; font-family: inherit; transition: filter .12s ease; }
+.tm-tile:hover { filter: brightness(1.16); z-index: 2; box-shadow: inset 0 0 0 1px rgba(255,255,255,.55); }
+.tm-sym { font-family: 'Space Grotesk', 'Inter', sans-serif; font-weight: 800; line-height: 1.05; letter-spacing: -.02em; text-shadow: 0 1px 2px rgba(0,0,0,.45); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.tm-name { font-size: 8.5px; opacity: .82; white-space: nowrap; max-width: 92%; overflow: hidden; text-overflow: ellipsis; }
+.tm-pct { font-weight: 700; line-height: 1.05; opacity: .95; text-shadow: 0 1px 2px rgba(0,0,0,.45); }
+
+.hm-legend { display: flex; align-items: center; justify-content: flex-end; gap: 3px; margin-top: 8px; }
+.hm-legend span { font-size: 9px; font-weight: 700; color: #f8fafc; padding: 2px 6px; border-radius: 4px; }
+
+.tm-modal-overlay { position: fixed; inset: 0; z-index: 65; background: #070b12; color: #f8fafc; display: flex; flex-direction: column; padding: 12px; gap: 8px; }
+.tm-modal-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.tm-modal-controls { flex-shrink: 0; }
+.tm-modal-body { flex: 1; min-height: 0; display: flex; }
+
 .hm-tile-sym { font-size: 10.5px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hm-tile-pct { font-size: 10px; font-weight: 700; }
 
