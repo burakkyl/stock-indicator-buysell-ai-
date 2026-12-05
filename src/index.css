@@ -100,9 +100,11 @@ body {
 /* ===== Üst bar ===== */
 .topbar { position: sticky; top: 0; z-index: 30; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 14px; background: var(--glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid var(--border); }
 .logo { display: flex; align-items: center; gap: 10px; user-select: none; }
-.logo-mark { }
-.logo-text { font-family: 'Space Grotesk', 'Inter', sans-serif; font-weight: 700; font-size: 17px; letter-spacing: .2px; display: grid; line-height: 1; color: var(--text); }
-.logo-text em { font-style: normal; font-size: 10px; font-weight: 800; letter-spacing: 3px; text-transform: uppercase; color: var(--accent); margin-top: 3px; }
+.logo-mark { flex-shrink: 0; filter: drop-shadow(0 3px 8px rgba(9, 18, 36, .22)); }
+.logo-text { font-family: 'Space Grotesk', 'Inter', sans-serif; display: grid; line-height: 1; color: var(--text); }
+.logo-word { font-weight: 700; font-size: 16.5px; letter-spacing: -.03em; }
+.logo-word b { font-weight: 800; color: var(--accent); }
+.logo-text em { font-style: normal; font-size: 8.5px; font-weight: 800; letter-spacing: 3.4px; text-transform: uppercase; color: var(--muted); margin-top: 3px; }
 .top-actions { display: flex; gap: 7px; align-items: center; }
 .badge { display: inline-flex; align-items: center; font-size: 10.5px; font-weight: 700; background: var(--panel-2); border: 1px solid var(--border); padding: 6px 10px; border-radius: 999px; color: var(--text-2); white-space: nowrap; letter-spacing: .2px; }
 .icon-btn { background: var(--panel-2); border: 1px solid var(--border); color: var(--text); width: 37px; height: 37px; border-radius: 12px; font-size: 15px; cursor: pointer; display: grid; place-items: center; transition: transform .15s, border-color .15s, background .15s; font-family: inherit; }
