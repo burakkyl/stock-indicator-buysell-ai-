@@ -81,9 +81,9 @@ function actionColor(a: string) {
 }
 
 const MARKET_META: Record<MarketTab, { icon: string; title: string; desc: string; empty: string }> = {
-  hisse: { icon: 'H', title: 'Hisseler', desc: 'BIST, ABD, Almanya (XETRA), Avrupa (AB), İngiltere, İsviçre, İskandinavya, Japonya, Çin/HK, G. Kore, Hindistan, Kanada, Avustralya ve Brezilya — yüzlerce küresel hisse.', empty: 'Hisse verisi yükleniyor…' },
-  kripto: { icon: 'K', title: 'Kripto Paralar', desc: 'Bitcoin, Ethereum, BNB, Solana, TON, Sui ve büyük altcoinler — Binance canlı verisiyle.', empty: 'Kripto verisi yükleniyor…' },
-  forex: { icon: 'F', title: 'Forex', desc: 'EUR/USD, GBP/USD, USD/JPY, USD/TRY, EUR/TRY, GBP/TRY ve majör/egzotik çapraz pariteler.', empty: 'Forex verisi yükleniyor…' },
+  hisse: { icon: 'H', title: 'Hisseler', desc: 'BIST, NYSE · NASDAQ, XETRA, Euronext, LSE, SIX, OMX Nordic, TSE, HKEX, KRX, NSE, TSX, ASX ve B3 — 14 küresel borsa tek terminalde.', empty: 'Hisse verisi yükleniyor…' },
+  kripto: { icon: 'K', title: 'Kripto Paralar', desc: 'Bitcoin, Ethereum, BNB, Solana, TON, Sui ve majör altcoinler — Binance canlı verisiyle.', empty: 'Kripto verisi yükleniyor…' },
+  forex: { icon: 'F', title: 'Forex', desc: 'EUR/USD, GBP/USD, USD/JPY, USD/TRY, EUR/TRY, GBP/TRY ve majör/egzotik pariteler.', empty: 'Forex verisi yükleniyor…' },
   emtia: { icon: 'E', title: 'Emtialar', desc: 'Altın, gümüş, platin, paladyum, Brent/WTI petrol, doğalgaz ve bakır.', empty: 'Emtia verisi yükleniyor…' },
   endeks: { icon: 'EN', title: 'Dünya Endeksleri', desc: 'S&P 500, Nasdaq, Dow, Russell 2000, BIST 100, DAX, MDAX, CAC 40, FTSE 100, Euro Stoxx 50, FTSE MIB, IBEX 35, SMI, OMX 30, Nikkei, Hang Seng, KOSPI, Nifty 50, TSX, ASX 200, Bovespa.', empty: 'Endeks verisi yükleniyor…' },
 };
@@ -95,36 +95,36 @@ const MARKET_FILTERS: Record<MarketTab, { label: string; value: MarketPlace }[]>
   hisse: [
     { label: 'Tümü', value: 'tümü' },
     { label: 'BIST', value: 'bist' },
-    { label: 'ABD', value: 'us' },
-    { label: 'Almanya', value: 'xetra' },
-    { label: 'Avrupa (AB)', value: 'euronext' },
-    { label: 'İngiltere', value: 'lse' },
-    { label: 'İsviçre', value: 'six' },
-    { label: 'İskandinavya', value: 'omx' },
-    { label: 'Japonya', value: 'tse' },
-    { label: 'Çin / HK', value: 'hkex' },
-    { label: 'G. Kore', value: 'krx' },
-    { label: 'Hindistan', value: 'nse' },
-    { label: 'Kanada', value: 'tsx' },
-    { label: 'Avustralya', value: 'asx' },
-    { label: 'Brezilya', value: 'b3' },
+    { label: 'NYSE · NASDAQ', value: 'us' },
+    { label: 'XETRA', value: 'xetra' },
+    { label: 'Euronext', value: 'euronext' },
+    { label: 'LSE', value: 'lse' },
+    { label: 'SIX', value: 'six' },
+    { label: 'OMX Nordic', value: 'omx' },
+    { label: 'TSE', value: 'tse' },
+    { label: 'HKEX', value: 'hkex' },
+    { label: 'KRX', value: 'krx' },
+    { label: 'NSE', value: 'nse' },
+    { label: 'TSX', value: 'tsx' },
+    { label: 'ASX', value: 'asx' },
+    { label: 'B3', value: 'b3' },
   ],
   endeks: [
     { label: 'Tümü', value: 'tümü' },
     { label: 'BIST', value: 'bist' },
-    { label: 'ABD', value: 'us' },
-    { label: 'Almanya', value: 'xetra' },
-    { label: 'Avrupa (AB)', value: 'euronext' },
-    { label: 'İngiltere', value: 'lse' },
-    { label: 'İsviçre', value: 'six' },
-    { label: 'İskandinavya', value: 'omx' },
-    { label: 'Japonya', value: 'tse' },
-    { label: 'Çin / HK', value: 'hkex' },
-    { label: 'G. Kore', value: 'krx' },
-    { label: 'Hindistan', value: 'nse' },
-    { label: 'Kanada', value: 'tsx' },
-    { label: 'Avustralya', value: 'asx' },
-    { label: 'Brezilya', value: 'b3' },
+    { label: 'NYSE · NASDAQ', value: 'us' },
+    { label: 'XETRA', value: 'xetra' },
+    { label: 'Euronext', value: 'euronext' },
+    { label: 'LSE', value: 'lse' },
+    { label: 'SIX', value: 'six' },
+    { label: 'OMX Nordic', value: 'omx' },
+    { label: 'TSE', value: 'tse' },
+    { label: 'HKEX', value: 'hkex' },
+    { label: 'KRX', value: 'krx' },
+    { label: 'NSE', value: 'nse' },
+    { label: 'TSX', value: 'tsx' },
+    { label: 'ASX', value: 'asx' },
+    { label: 'B3', value: 'b3' },
   ],
   forex: [], emtia: [], kripto: [],
 };
@@ -562,12 +562,32 @@ export default function App() {
     <div className="app">
       <header className="topbar">
         <div className="logo" aria-label="StockAI BuySell">
-          <svg className="logo-mark" viewBox="0 0 40 40" width="34" height="34" aria-hidden="true">
-            <rect x="2" y="2" width="36" height="36" rx="9" fill="#1d5fd1" />
-            <path d="M12 25.5 18 19l5 5 8.5-9.5" fill="none" stroke="#ffffff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
-            <circle cx="31.5" cy="14.5" r="2.3" fill="#ffffff" />
+          <svg className="logo-mark" viewBox="0 0 40 40" width="36" height="36" aria-hidden="true">
+            <defs>
+              <linearGradient id="sbBg" x1="3" y1="2" x2="37" y2="38" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stopColor="#101e3a" />
+                <stop offset="60%" stopColor="#091224" />
+                <stop offset="100%" stopColor="#050a14" />
+              </linearGradient>
+              <linearGradient id="sbWingA" x1="8" y1="27" x2="22" y2="12" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stopColor="#2563eb" />
+                <stop offset="100%" stopColor="#60a5fa" />
+              </linearGradient>
+              <linearGradient id="sbWingB" x1="22" y1="11" x2="31" y2="16" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stopColor="#059669" />
+                <stop offset="100%" stopColor="#34d399" />
+              </linearGradient>
+            </defs>
+            <rect x="1" y="1" width="38" height="38" rx="9.5" fill="url(#sbBg)" stroke="rgba(148,163,184,0.28)" strokeWidth="1" />
+            <path d="M9 26.5 L15.2 17 L19.8 21 L14 29.5 Z" fill="url(#sbWingA)" />
+            <path d="M16.8 29.5 L26 11.5 L31 11.5 L22 29.5 Z" fill="#f8fafc" />
+            <path d="M22.2 11.5 L31 11.5 L29 16 L25.6 16 Z" fill="url(#sbWingB)" />
+            <path d="M9 31.2 L31 31.2" stroke="rgba(148,163,184,0.32)" strokeWidth="1.2" strokeLinecap="round" />
           </svg>
-          <span className="logo-text">StockAI<em>BuySell</em></span>
+          <span className="logo-text">
+            <span className="logo-word">Stock<b>AI</b></span>
+            <em>BUYSELL</em>
+          </span>
         </div>
         <div className="top-actions">
           <span className="badge"><i className={source === 'canlı' ? 'live-dot' : 'live-dot sim'} aria-hidden="true" />{source === 'canlı' ? dict.liveData : dict.simData} · {tf}</span>
