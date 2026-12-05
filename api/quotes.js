@@ -10,7 +10,7 @@ const fundCache = new Map();
 const CHART_TTL = 60_000;
 const FUND_TTL = 300_000;
 
-async function fetchWithTimeout(url, timeoutMs = 6000) {
+async function fetchWithTimeout(url, timeoutMs = 9500) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
